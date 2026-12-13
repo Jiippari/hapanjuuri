@@ -62,6 +62,6 @@ T('sämpylätaikina jääkaapissa: vaiheet, jousto ja hälytys', () => {
   assert.ok(Math.abs(L.forward(b, p.mix, null).late) < M); assert.equal(L.phase(b), 'bulk');
   const f = { ...b, t: { ...b.t, fridge: p.fridge + H } }; assert.equal(L.phase(f), 'chill'); assert.ok(L.forward(f, p.fridge + H, null).late <= H + M);
   assert.deepEqual(L.alarms(f, null, p.fridge + H, 1, 0).map(a => a.k), ['shape']);
-  const g = { ...f, t: { ...f.t, shape: p.shape } }; assert.ok(Math.abs(L.forward(g, p.shape, null).at.oven - p.oven) < M); assert.deepEqual(L.alarms(g, null, p.shape, 1, 0).map(a => a.k), ['pre', 'oven']);
+  const g = { ...f, t: { ...f.t, shape: p.shape } }; assert.ok(Math.abs(L.forward(g, p.shape, null).at.oven - p.oven) < M); assert.deepEqual(L.alarms(g, null, p.shape, 1, 0).map(a => a.k), ['pre', 'oven']); assert.match(L.alarms(g, null, p.shape, 1, 0)[0].msg, /^Ota anturi.*uuni kuumenemaan$/);
   const d = { ...b, t: { ...b.t, shape: p.fridge } }, w = L.forward(d, p.fridge, null); assert.ok(!w.list.some(x => x.k === 'fridge')); assert.ok(w.at.oven - p.fridge < 2 * H);
 });

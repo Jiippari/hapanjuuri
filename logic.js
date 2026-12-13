@@ -44,6 +44,8 @@ export const kind = b => KIND[b.recipe?.type] || KIND.loaf;
 export const inBowl = (type, proof) => type === 'rolls' && proof === 'cold';
 export const bowl = b => inBowl(b.recipe?.type, b.proof);
 export const bowlTarget = g => Math.min(g, Math.max(35, g - 15));
+// Anturi ja taikina voivat olla nousemassa uunissa valon alla
+export const EMPTY = 'Ota anturi, taikina ja liinat pois uunista.';
 export const COLDUP = .75; // kylmä taikina kohoaa hitaammin, h
 // Täysjyvä heikentää sitkoa, joten silloin muotoillaan aiemmin
 export const wgTarget = (g, wg) => Math.max(50, g - (wg >= 15 ? 10 : 0) - (wg >= 35 ? 10 : 0));
@@ -184,7 +186,7 @@ export function alarms(b, feed, now, pc, every) {
     if (!j.ready) { if (j.end - j.next > 20 * M && !night(j.next)) add('dcheck', j.next, 'Mittaa taikina'); add('dripe', j.end, 'Taikina on arviolta valmis, mittaa se'); }
   }
   if (f === 'chill') add('shape', forward(b, now, feed, pc).at.shape, 'Ota taikina jääkaapista ja muotoile sämpylät');
-  if (f === 'proof') { const o = forward(b, now, feed, pc).at.oven; if (o > now + M) { add('pre', o - PRE, kind(b) === KIND.loaf ? 'Laita uuni ja pata kuumenemaan' : 'Laita uuni kuumenemaan'); add('oven', o, `Tee painallustesti. ${kind(b).n} uuniin`); } }
+  if (f === 'proof') { const o = forward(b, now, feed, pc).at.oven; if (o > now + M) { add('pre', o - PRE, `${EMPTY} Laita sitten ${kind(b) === KIND.loaf ? 'uuni ja pata' : 'uuni'} kuumenemaan`); add('oven', o, `Tee painallustesti. ${kind(b).n} uuniin`); } }
   if (f === 'oven') { const k = kind(b); if (k.lid) add('lid', b.t.oven + k.lid, 'Ota kansi pois ja laske lämpö 210 asteeseen'); add('core', b.t.oven + k.core, 'Mittaa sisälämpötila'); }
   if (f === 'cool' && !b.t.cut) add('cut', b.t.out + kind(b).cool, kind(b) === KIND.loaf ? 'Leivän saa nyt leikata' : 'Sämpylät ovat jäähtyneet');
   if (every && feed) add('refeed', feed.fedAt + every * H, 'Ruoki hapanjuuri');
