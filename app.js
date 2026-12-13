@@ -91,8 +91,22 @@ async function means() {
 let seen = Date.now(), armed = [];
 function ring() { const now = Date.now(), hit = armed.filter(a => a.at > seen && a.at <= now); seen = now; armed = wanted(); if (hit.length) { toast(hit.map(a => a.msg).join('. ')); navigator.vibrate?.([300, 150, 300]); } }
 function toast(t) { const e = $('#toast'); e.innerHTML = `<span>${esc(t)}</span><button data-a="hush">Selvä</button>`; e.hidden = false; }
-let lock = null;
-async function wake() { const want = set.wake && view() === 'nyt' && active() && !document.hidden; if (want && !lock) { try { lock = await navigator.wakeLock?.request('screen'); lock?.addEventListener('release', () => { lock = null; }); } catch { lock = null; } } else if (!want && lock) { lock.release(); lock = null; } }
+// Näyttö pysyy päällä kaikilla sivuilla, kun leivonta on käynnissä. Yön yli kestävän jääkaappivaiheen ajan se saa sammua.
+let lock = null, asking = false, denied = '';
+const idle = b => { const f = L.phase(b); return f === 'chill' || (f === 'proof' && b.proof === 'cold' && !L.bowl(b)); };
+const wanting = () => { const b = active(); return !!(set.wake && b && !idle(b) && !document.hidden); };
+async function wake() {
+  if (asking) return;
+  if (!wanting()) { const l = lock; lock = null; l?.release().catch(() => {}); return; }
+  if (lock && !lock.released) return;
+  asking = true; const was = denied + !!lock;
+  try {
+    if (!navigator.wakeLock) throw new Error('ei tukea');
+    const l = await navigator.wakeLock.request('screen'); lock = l; denied = ''; l.addEventListener('release', () => { if (lock === l) { lock = null; if (!document.hidden) setTimeout(wake, 1e3); } });
+  } catch (e) { lock = null; denied = navigator.wakeLock ? 'Puhelin esti tämän juuri nyt. Ota virransäästö pois päältä ja avaa appi uudelleen.' : 'Tämä selain ei osaa pitää näyttöä päällä.'; }
+  asking = false; if (!wanting()) wake(); if (was !== denied + !!lock && view() === 'asetukset') render();
+}
+const wakeInfo = () => { const b = active(); return !set.wake ? '' : !b ? 'Toimii, kun leivonta on käynnissä.' : idle(b) ? 'Näyttö saa sammua, kun taikina on jääkaapissa.' : lock ? 'Käytössä nyt. Näyttö pysyy päällä, kun appi on näkyvissä.' : denied || 'Otetaan käyttöön…'; };
 
 /* ---------- Piirrokset ---------- */
 function jar(h0, h, marks, sag) {
@@ -290,7 +304,7 @@ function vAset() {
   return hero({ h: T[s], big: on && live != null ? fi(live) + ' °C' : '', p: on ? (set.list ? esc(alarmInfo) || 'Hälytykset ovat käytössä.' : 'Valitse vielä hälytyslista.') : s === 'off' ? 'Saat lämpötilan anturista, hälytykset puhelimeen ja merkinnät talteen HA:han.' : s === 'down' ? 'Yritän yhdistää uudelleen automaattisesti. Appi toimii sillä välin ilman yhteyttä.' : '' })
     + `<div class="band"><div class="in two"><div class="stack">${s === 'off' || s === 'auth' ? `<h2>Home Assistant</h2><label>HA:n ulkoinen osoite<input id="i-url" data-d="url" type="url" inputmode="url" autocomplete="url" placeholder="https://….ui.nabu.casa" value="${esc(d.url || ha.conf?.url)}"></label><p class="s">Nabu Casan osoite on HA:ssa kohdassa Asetukset, Home Assistant Cloud, Etäkäyttö. Osoite ja kirjautuminen tallentuvat vain tähän laitteeseen.</p>${err()}<div>${btn('login', 'Kirjaudu HA:han', 'm')}</div>`
       : `<h2>Home Assistant</h2><label>Lämpötila-anturi<select id="s-sensor" data-set="sensor" ${on ? '' : 'disabled'}><option value="">Ei anturia, syötän itse</option>${sensors.map(x => `<option value="${esc(x.id)}" ${set.sensor === x.id ? 'selected' : ''}>${esc(x.n)} (${esc(x.v)} °C)</option>`).join('')}</select></label><label>Hälytyslista<select id="s-list" data-set="list" ${on ? '' : 'disabled'}><option value="">Ei hälytyksiä</option>${lists.map(x => `<option value="${esc(x.id)}" ${set.list === x.id ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label><div class="row">${btn('test', 'Lähetä testihälytys', 'm', on && set.list ? '' : 'disabled')}${btn('refresh', 'Päivitä listat', 'l', on ? '' : 'disabled')}</div>${d.msg && Date.now() < d.msgTo ? `<p class="note" role="status">${esc(d.msg)}</p>` : ''}${err()}<div>${btn('logout', 'Katkaise yhteys', 'l')}</div>`}
-<label class="sw"><input type="checkbox" data-set="wake" id="s-wake" ${set.wake ? 'checked' : ''}>Pidä näyttö päällä leivonnan aikana</label>
+<label class="sw"><input type="checkbox" data-set="wake" id="s-wake" ${set.wake ? 'checked' : ''}>Pidä näyttö päällä leivonnan aikana</label>${set.wake ? `<p class="s" style="margin-top:-12px">${wakeInfo()}</p>` : ''}
 <h2>Varmuuskopio</h2><p>Merkinnät tallentuvat tähän laitteeseen${on ? ' ja HA:han' : ''}. Kuvat ovat vain tässä laitteessa, joten lataa niistä joskus kopio.</p><div class="row">${btn('export', 'Lataa varmuuskopio')}<label class="b" for="import" style="position:relative">Palauta kopiosta<input type="file" id="import" accept="application/json,.json" style="position:absolute;inset:0;opacity:0;height:100%"></label></div></div>
 <div><h2>Hälytykset puhelimeen</h2><p>HA lähettää hälytykset, joten ne tulevat myös, kun appi on kiinni. Käyttöönotto tehdään kerran:</p><ol><li><a href="${my}config_flow_start/?domain=local_todo" target="_blank" rel="noopener" style="color:inherit">Lisää paikallinen tehtävälista</a> ja anna nimeksi Hapanjuuri.</li><li><a href="${my}blueprint_import/?blueprint_url=${encodeURIComponent('https://github.com/Jiippari/hapanjuuri/blob/main/homeassistant/hapanjuuri_halytykset.yaml')}" target="_blank" rel="noopener" style="color:inherit">Tuo automaation pohja</a>, luo siitä automaatio ja valitse lista ja puhelin.</li><li>Paina täällä Päivitä listat, valitse lista ja lähetä testihälytys.</li></ol><p class="s">Hälytykset tulevat minuutin tarkkuudella. Muutokset välittyvät HA:han, kun appi on auki ja verkossa.</p></div></div></div>`;
 }
@@ -431,8 +445,9 @@ document.addEventListener('change', async e => {
 });
 app.addEventListener('focusout', () => setTimeout(() => render(), 80));
 addEventListener('hashchange', () => { d.err = ''; d.h = d.h0 = ''; render(true); scrollTo(0, 0); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { ring(); render(); ha.connect(); later(); means(); } });
-setInterval(() => { ring(); render(); }, 15e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { ring(); render(); wake(); ha.connect(); later(); means(); } });
+setInterval(() => { ring(); render(); wake(); }, 15e3);
+document.addEventListener('pointerup', () => wake()); // osa puhelimista sallii tämän vasta kosketuksesta
 setInterval(means, 10 * M);
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
