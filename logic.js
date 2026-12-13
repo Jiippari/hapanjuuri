@@ -63,15 +63,15 @@ export function pace(bakes) {
 }
 
 /* ---------- Aikataulu taaksepäin ---------- */
-const night = t => { const d = new Date(t), h = d.getHours() + d.getMinutes() / 60; return h >= 22.5 || h < 6.5; };
+const night = t => { const d = new Date(t), h = d.getHours() + d.getMinutes() / 60; return h >= 23 || h < 6; };
 // o: {temp, target, st, ratio, proof:'cold'|'room', skipFeed, pace}
 export function plan(ready, o, now) {
   const { bake: BAKE, cool: COOL } = KIND[o.type] || KIND.loaf;
   const bulk = bulkH(o.temp, o.target, o.st) * (o.pace || 1) * H, start = starterH(o.temp, o.ratio) * H;
   const back = ph => {
     const out = ready - COOL, oven = out - BAKE, shape = oven - ph * H, mix = shape - bulk, feed = o.skipFeed ? null : mix - start;
-    const hands = [feed, mix, mix + FOLDS.at(-1) * M, shape, oven - PRE, out].filter(x => x != null);
-    return { feed, mix, shape, pre: oven - PRE, oven, out, cut: ready, proofH: ph, nights: hands.filter(night).length, start: feed ?? mix };
+    const hands = [['juuren ruokinta', feed], ['taikinan teko', mix], ['taittelu', mix + FOLDS.at(-1) * M], ['muotoilu', shape], ['uunin lämmitys', oven - PRE], ['paisto', out]].filter(x => x[1] != null && night(x[1]));
+    return { feed, mix, shape, pre: oven - PRE, oven, out, cut: ready, proofH: ph, nights: hands.length, late: hands, start: feed ?? mix };
   };
   let opts = [proofH(o.temp)];
   if (o.proof === 'cold') { opts = []; for (let h = 8; h <= 16; h += .5) opts.push(h); }
@@ -81,10 +81,25 @@ export function plan(ready, o, now) {
   return { ...best, feasible: ok.length > 0, earliest: Math.ceil((now + least) / (30 * M)) * 30 * M };
 }
 
-// Ensimmäinen valmistumisaika annetusta hetkestä eteenpäin, jolla vaiheita osuu yöhön mahdollisimman vähän
-export function daytime(from, o, now) {
-  let best = null; for (let t = from; t <= from + 24 * H; t += 30 * M) { const p = plan(t, o, now); if (p.feasible && (!best || p.nights < best.n)) best = { t, n: p.nights }; if (best?.n === 0) break; }
-  return best ? best.t : from;
+// Kuinka hyvin suunnitelma sopii arkeen: pienempi on parempi
+const overnight = p => { const d = new Date(p.shape); d.setHours(3, 0, 0, 0); if (d <= p.shape) d.setDate(d.getDate() + 1); return +d < p.oven; };
+export function cost(p, o, now) {
+  const e = new Date(p.cut), eh = e.getHours() + e.getMinutes() / 60;
+  return p.nights * 3 + (eh > 21.5 || eh < 6 ? 2 : 0) // valmis leipä myöhään illalla ei ilahduta ketään
+    + (o.proof === 'cold' && !overnight(p) ? 4 : 0) // jääkaapista on hyötyä vasta yön yli
+    + (o.skipFeed ? Math.max(0, (p.mix - now) / H - 1) * 2 : 0); // huipulla oleva juuri ei odota
+}
+// Valitsee viimeisen nousun tavan ja tarvittaessa valmistumisajan. o.proof: 'auto' | 'cold' | 'room'
+export function suggest(o, now, ready) {
+  let best = null;
+  for (const proof of o.proof === 'auto' ? ['room', 'cold'] : [o.proof]) {
+    const q = { ...o, proof }, from = ready ?? plan(now, q, now).earliest;
+    for (let t = from; t <= (ready ?? from + 24 * H); t += 30 * M) {
+      const p = plan(t, q, now), c = cost(p, q, now) + (t - now) / H * .05 + (p.feasible ? 0 : 1e3);
+      if (!best || c < best.c) best = { t, proof, p, c };
+    }
+  }
+  return best;
 }
 
 /* ---------- Vaihe ja eteneminen ---------- */
@@ -135,7 +150,7 @@ export function forward(b, now, feed, pc = 1) {
   if (!b.skipFeed) add('feed', 'Ruoki juuri', tFeed, t.feed);
   add('mix', 'Sekoita taikina', tMix, t.mix);
   FOLDS.forEach((m, i) => { if (t.fold[i] || (!t.shape && tMix + m * M > now - 45 * M)) add('fold' + i, `Taittele ${i + 1}/${FOLDS.length}`, t.fold[i] ?? tMix + m * M, t.fold[i]); });
-  add('shape', 'Muotoile', tShape, t.shape);
+  add('shape', b.proof === 'cold' ? 'Muotoile ja laita jääkaappiin' : 'Muotoile ja jätä kohoamaan', tShape, t.shape);
   if (!t.oven) add('pre', 'Uuni kuumenemaan', Math.max(tOven - PRE, t.shape ? 0 : tShape), false);
   add('oven', `${N} uuniin`, tOven, t.oven);
   add('out', 'Ota uunista', tOut, t.out);
@@ -151,11 +166,11 @@ export function alarms(b, feed, now, pc, every) {
   if (f === 'feed') add('feed', b.plan.feed, 'Ruoki juuri leipää varten');
   if (f === 'starter' && b.skipFeed) add('mix', b.plan.mix, 'Sekoita taikina');
   const active = feed && !feed.usedAt && (f === 'starter' && !b.skipFeed || !f || f === 'feed' || f === 'cool');
-  if (active && now - feed.fedAt < 24 * H) { const j = judgeStarter(feed, now); if (!j.stop) { if (j.end - j.next > 20 * M) add('jcheck', j.next, 'Mittaa juuri'); add('jripe', j.end, 'Juuri on arviolta huipulla, tarkista se'); } }
+  if (active && now - feed.fedAt < 24 * H) { const j = judgeStarter(feed, now); if (!j.stop) { if (j.end - j.next > 20 * M && !night(j.next)) add('jcheck', j.next, 'Mittaa juuri'); add('jripe', j.end, 'Juuri on arviolta huipulla, tarkista se'); } }
   if (f === 'bulk') {
     FOLDS.forEach((m, i) => { if (!b.t.fold[i]) add('fold' + i, b.t.mix + m * M, `Taittele taikina (${i + 1}/${FOLDS.length})`); });
     const j = judgeDough(b, now, pc);
-    if (!j.ready) { if (j.end - j.next > 20 * M) add('dcheck', j.next, 'Mittaa taikina'); add('dripe', j.end, 'Taikina on arviolta valmis, mittaa se'); }
+    if (!j.ready) { if (j.end - j.next > 20 * M && !night(j.next)) add('dcheck', j.next, 'Mittaa taikina'); add('dripe', j.end, 'Taikina on arviolta valmis, mittaa se'); }
   }
   if (f === 'proof') { const o = forward(b, now, feed, pc).at.oven; if (o > now + M) { add('pre', o - PRE, kind(b) === KIND.loaf ? 'Laita uuni ja pata kuumenemaan' : 'Laita uuni kuumenemaan'); add('oven', o, `Tee painallustesti. ${kind(b).n} uuniin`); } }
   if (f === 'oven') { const k = kind(b); if (k.lid) add('lid', b.t.oven + k.lid, 'Ota kansi pois ja laske lämpö 210 asteeseen'); add('core', b.t.oven + k.core, 'Mittaa sisälämpötila'); }

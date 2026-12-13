@@ -49,5 +49,10 @@ T('sämpylät ja täysjyvä', () => {
   const b = bake({ recipe: r, readyAt: p.cut, plan: p, t: { fold: [], mix: now, shape: now, oven: now } }); assert.deepEqual(L.alarms(b, null, now, 1, 0).map(x => x.k), ['core']); assert.equal(L.forward(b, now, null).at.cut, now + 62 * M);
   const c = { ...b, crumb: 'gummy', crust: 'good', readings: [{ t: now, h: 12, s: [] }], core: [{ t: 0, c: 97 }], t: { ...b.t, out: now, cut: now + 50 * M } }; assert.notEqual(L.advise(c).c, 'cut');
 });
-T('ehdotettu aika välttää yön', () => { const q = { ...o, type: 'rolls', temp: 25, target: 50, skipFeed: true }, b = now + 6 * H, t = L.daytime(L.plan(now, q, b).earliest, q, b), p = L.plan(t, q, b); assert.ok(p.feasible); assert.equal(p.nights, 0); });
+T('ehdotus: yön yli pöydällä ei enää jääkaappiin, illalla muotoiltu kyllä', () => {
+  const at = (d, h, m) => +new Date(2026, 11, d, h, m), q = { type: 'rolls', temp: 20.3, target: 75, st: 20, ratio: 1, proof: 'auto', skipFeed: true, pace: 1 };
+  const a = L.suggest(q, at(13, 19, 42)); assert.equal(a.proof, 'room'); assert.ok(a.t < at(14, 12, 0), L.klo(a.t)); assert.equal(a.p.nights, 0); assert.ok(a.p.mix - at(13, 19, 42) < H);
+  const b = L.suggest({ ...q, temp: 25, target: 50 }, at(13, 15, 0)); assert.equal(b.proof, 'cold'); assert.equal(b.p.nights, 0); assert.ok(new Date(b.p.shape).getHours() < 23 && b.t < at(14, 12, 0), L.klo(b.t));
+  assert.equal(L.suggest({ ...q, proof: 'cold' }, at(13, 19, 42)).proof, 'cold');
+});
 T('kellonaika tekstistä', () => { assert.deepEqual(['800', '8', '0800', '8.05', '8:05', '8,30', '1615', ' 16.15 '].map(L.hhmm), [[8, 0], [8, 0], [8, 0], [8, 5], [8, 5], [8, 30], [16, 15], [16, 15]]); assert.deepEqual(['', '25', '2460', '8.5', 'abc', '8:99'].map(L.hhmm), [null, null, null, null, null, null]); });
