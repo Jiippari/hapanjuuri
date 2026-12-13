@@ -199,6 +199,7 @@ export function alarms(b, feed, now, pc, every, last = feed) {
     folds(b.t, b.t.mix, j.end).forEach(x => add('fold' + x.i, x.at, `Taittele taikina (${x.i + 1}/${FOLDS.length})`));
     if (!j.ready) { const nom = b.nom && !b.h0; if (!nom && j.end - j.next > 20 * M && !night(j.next)) add('dcheck', j.next, 'Mittaa taikina'); add('dripe', j.end, nom ? 'Taikina on arviolta valmis, katso merkit' : 'Taikina on arviolta valmis, mittaa se'); }
   }
+  if (b?.more && b.more.f === f) add('more', b.more.at, f === 'proof' ? 'Lisäaika on täynnä. Tee painallustesti uudelleen' : bowl(b) ? 'Lisäaika on täynnä. Katso taikina ja laita se jääkaappiin' : 'Lisäaika on täynnä. Katso taikinan merkit');
   if (f === 'chill') add('shape', forward(b, now, feed, pc).at.shape, 'Ota taikina jääkaapista ja muotoile sämpylät');
   if (f === 'proof') { const o = forward(b, now, feed, pc).at.oven; if (o > now + M) { add('pre', o - PRE, `${EMPTY} Laita sitten ${kind(b) === KIND.loaf ? 'uuni ja pata' : 'uuni'} kuumenemaan`); add('oven', o, `Tee painallustesti. ${kind(b).n} uuniin`); } }
   if (f === 'oven') { const k = kind(b); if (k.lid) add('lid', b.t.oven + k.lid, 'Ota kansi pois ja laske lämpö 210 asteeseen'); add('core', b.t.oven + k.core, 'Mittaa sisälämpötila'); }

@@ -101,3 +101,8 @@ T('taittelujen väli on aina vähintään puoli tuntia', () => {
   assert.deepEqual(L.forward(b([]), now + 45 * M, null).list.filter(x => /^fold/.test(x.k)).map(x => (x.t - now) / M), [45, 75, 105]); // myöhässä ja kuittaamatta
   assert.deepEqual(L.folds({ fold: [now + 60 * M] }, now, now + 2.2 * H).map(x => x.i), [1]); // viimeinen ei ehdi enää levätä
 });
+T('lisäaika antaa oman muistutuksen vain siinä vaiheessa, jossa se pyydettiin', () => {
+  const o = { type: 'rolls', proof: 'cold', temp: 24, target: 60, st: 20, skipFeed: true }, b = bake({ h0: null, nom: true, readyAt: now + 40 * H, plan: L.plan(now + 40 * H, o, now), t: { fold: [], mix: now - 4 * H }, more: { f: 'bulk', at: now + 30 * M } });
+  const a = x => L.alarms(x, null, now, 1, 0).filter(y => y.k === 'more').map(y => Math.round((y.at - now) / M));
+  assert.deepEqual(a(b), [30]); assert.deepEqual(a({ ...b, t: { ...b.t, fridge: now } }), []); assert.deepEqual(a({ ...b, more: undefined }), []); assert.deepEqual(a(undefined), []); assert.deepEqual(a(null), []);
+});

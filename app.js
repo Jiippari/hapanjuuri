@@ -213,6 +213,10 @@ function vNyt(now) {
     o = T.cut ? { h: 'Maistuiko?', p: `${rolls ? 'Maistoit sämpylää' : 'Leikkasit leivän'} ${dur(T.cut - T.out)} uunista ottamisen jälkeen.`, act: go('rate', rolls ? 'Arvioi sämpylät' : 'Arvioi leipä') } : left > 0 ? { h: rolls ? 'Anna jäähtyä' : 'Älä leikkaa vielä', big: dur(left), p: `Valmista ${klo(T.out + K.cool, now)}.`, act: go('cut', ate, false) } : { h: rolls ? 'Nyt saa maistaa' : 'Nyt saa leikata', p: `Jäähtynyt ${dur(now - T.out)}.`, act: go('cut', ate) };
     side = '<h2>Kun leipä jäähtyy</h2><p>Sisus kypsyy loppuun jäähtyessä, ja liian aikaisin leikattuna se jää taikinaiseksi.</p>' + (rolls ? '<p>Peitä sämpylät ritilällä heti puhtaalla pyyhkeellä. Silloin kuori jää pehmeäksi.</p>' : '<p>Laita leipä ritilälle. Jos kuori tuntuu kovalta, kääri se puhtaaseen pyyhkeeseen, kun se on enää kädenlämpöinen.</p>');
   }
+  if (ph === 'bulk' || ph === 'proof') {
+    const m = b.more?.f === ph && b.more.at > now ? b.more.at : 0;
+    side = `<div class="stack" style="margin-bottom:26px"><h2>Tarvitaanko lisäaikaa?</h2>${m ? `<p>Muistutus tulee <b>${klo(m, now)}</b>.</p>` : `<p>Valitse, milloin ${ph === 'bulk' ? 'taikinaa' : one === 'Leipä' ? 'leipää' : 'sämpylöitä'} katsotaan uudelleen. Saat siitä muistutuksen.</p>`}<div class="row">${[15, 30, 60].map(x => btn('more', x + ' min', '', `data-by="${x}"`)).join('')}${m ? btn('nomore', 'Poista muistutus', 'l') : ''}</div></div>` + side;
+  }
   if (ph === 'bulk' || (ph === 'proof' && !rolls)) side += `<div style="margin-top:22px"><p class="t">${rolls ? 'Kun taikina on noussut' : 'Muotoilun jälkeen'}</p>${chips('bproof', rolls ? [['room', 'Muotoilen ja paistan heti'], ['cold', 'Taikina yöksi jääkaappiin']] : [['room', 'Kohotus huoneenlämmössä'], ['cold', 'Yöksi jääkaappiin']], v => b.proof === v)}</div>`;
   return `<div class="cook">${hero({ ...o, pre }, pic)}<div class="band"><div class="in two"><div>${side}</div><div class="stack"><div>${timeline(b, fw)}</div><p class="s">${esc(conn())}</p><div class="row">${btn('undo', 'Peru edellinen vaihe', 'l')}${btn('dropbake', 'Hylkää leipä', 'l', `data-id="${b.id}"`)}</div></div></div></div></div>`;
 }
@@ -356,6 +360,7 @@ const A = {
   dundo() { const b = active(); save({ ...b, readings: b.readings.slice(0, -1) }); },
   goal(e) { const b = active(); save({ ...b, target: clamp(b.target + +e.dataset.by, 20, 120) }); },
   fold() { const b = active(); save({ ...b, t: { ...b.t, fold: [...b.t.fold, Date.now()] } }); },
+  more(e) { const b = active(); save({ ...b, more: { f: L.phase(b), at: Date.now() + e.dataset.by * M } }); render(true); }, nomore() { const { more, ...b } = active(); save(b); render(true); },
   fridge() { stamp('fridge'); }, shape() { stamp('shape'); }, oven() { stamp('oven'); }, out() { stamp('out'); }, cut() { stamp('cut'); },
   dcore() { const c = num(d.core), b = active(); if (bad(c, 20, 110, 'Anna lämpötila asteina, esim. 96.')) return; d.core = ''; save({ ...b, core: [...(b.core || []), { t: Date.now(), c }] }); render(true); scrollTo({ top: 0, behavior: 'smooth' }); },
   undo() {
