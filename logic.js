@@ -9,6 +9,11 @@ export const klo = (t, now = Date.now()) => {
   if (d.toDateString() === new Date(now).toDateString()) return k;
   return DAYS[d.getDay()] + (Math.abs(t - now) > 6 * 24 * H ? ' ' + d.getDate() + '.' + (d.getMonth() + 1) + '.' : '') + ' ' + k;
 };
+// Kellonaika vapaasta tekstistä: 8, 800, 0800, 8.00, 8:00
+export function hhmm(s) {
+  s = String(s ?? '').trim(); const m = s.match(/^(\d{1,2})(?:\s*[.:, ]\s*(\d{2}))?$/) || s.match(/^(\d{1,2})(\d{2})$/); if (!m) return null;
+  const h = +m[1], mi = +(m[2] || 0); return h < 24 && mi < 60 ? [h, mi] : null;
+}
 export const pvm = t => { const d = new Date(t); return d.getDate() + '.' + (d.getMonth() + 1) + '.' + d.getFullYear(); };
 export const dur = ms => { const m = Math.max(0, Math.round(ms / M)), h = Math.floor(m / 60); return h ? h + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min'; };
 

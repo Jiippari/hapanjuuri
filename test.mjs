@@ -50,3 +50,4 @@ T('sämpylät ja täysjyvä', () => {
   const c = { ...b, crumb: 'gummy', crust: 'good', readings: [{ t: now, h: 12, s: [] }], core: [{ t: 0, c: 97 }], t: { ...b.t, out: now, cut: now + 50 * M } }; assert.notEqual(L.advise(c).c, 'cut');
 });
 T('ehdotettu aika välttää yön', () => { const q = { ...o, type: 'rolls', temp: 25, target: 50, skipFeed: true }, b = now + 6 * H, t = L.daytime(L.plan(now, q, b).earliest, q, b), p = L.plan(t, q, b); assert.ok(p.feasible); assert.equal(p.nights, 0); });
+T('kellonaika tekstistä', () => { assert.deepEqual(['800', '8', '0800', '8.05', '8:05', '8,30', '1615', ' 16.15 '].map(L.hhmm), [[8, 0], [8, 0], [8, 0], [8, 5], [8, 5], [8, 30], [16, 15], [16, 15]]); assert.deepEqual(['', '25', '2460', '8.5', 'abc', '8:99'].map(L.hhmm), [null, null, null, null, null, null]); });
