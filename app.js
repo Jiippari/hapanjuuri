@@ -120,6 +120,8 @@ const hero = (o, pic) => `<div class="band hero"><div class="in"><div>${o.pre ||
 const SURF = ['Keskeltä hieman koholla kuin matala kumpu. Juuri nousee vielä.', 'Suora reunasta reunaan, kumpu on hävinnyt. Juuri on huipussa tai lähellä sitä.', 'Keskellä on kuoppa, ja lasissa näkyy usein raita ylempänä. Huippu on ohi.'];
 const BUB = ['Lasin läpi näkyy vain yksittäisiä pieniä kuplia, ja juuri on tiivistä kuin tahna.', 'Kuplia on joka puolella, myös pohjalla, ja osa on herneen kokoisia. Juuri on vaahtomaista.'];
 const starterForm = f => `<div class="stack"><h2>Mittaa juuri</h2>${f.h0 ? stepper('h', 'Korkeus nyt, cm', .5, f.checks.at(-1)?.h ?? f.h0) : stepper('h0', 'Korkeus heti ruokinnan jälkeen, cm', .5, 4)}${f.h0 ? `<div><p class="t">Pinta</p>${chips('surf', [[0, 'Kupera'], [1, 'Tasainen'], [2, 'Painunut keskeltä']], v => d.surf === v)}<p class="s hint">${SURF[d.surf]}</p></div><div><p class="t">Kuplat</p>${chips('bub', [[0, 'Vähän'], [1, 'Runsaasti']], v => d.bub === v)}<p class="s hint">${BUB[d.bub]}</p></div>` : ''}${err()}<div class="row">${btn(f.h0 ? 'jcheck' : 'jh0', 'Tallenna', 'm', `data-id="${f.id}"`)}${f.checks.length ? btn('jundo', 'Poista viimeisin mittaus', 'l', `data-id="${f.id}"`) : ''}</div></div>`;
+// Näkyy, kun juurta seurataan tai suunnitellaan, mutta taikinaa ei ole vielä kuitattu
+const mixedBtn = (c = '') => { const b = active(), r = b ? b.recipe : recipe(); return b && !['feed', 'starter'].includes(L.phase(b)) ? '' : `<div>${btn('mixed', 'Taikina on sekoitettu', c)}<p class="s" style="margin-top:8px">${esc(r.name || L.kind({ recipe: r }).n)}, ${g(L.amounts(r).flour)} jauhoja.${b ? '' : ' <a href="#reseptit" style="color:inherit">Vaihda resepti</a>'}</p></div>`; };
 const starterPic = f => { const l = f?.checks.at(-1), h0 = f?.h0 || 4; return jar(h0, l ? l.h : h0, [[2, 'Tuplana']], l?.surf === 2); };
 const conn = () => ha.status === 'on' ? (live != null ? `Anturi näyttää ${fi(live)} °C. ` : '') + (set.list ? alarmInfo : 'Hälytyslistaa ei ole valittu.') : ha.status === 'off' ? 'Puhelinhälytykset saat käyttöön asetuksista.' : ha.status === 'auth' ? 'Kirjautuminen HA:han on vanhentunut. Kirjaudu uudelleen asetuksissa.' : 'HA ei vastaa juuri nyt. Aiemmin ajastetut hälytykset voivat olla vanhentuneita.';
 
@@ -147,7 +149,7 @@ function vNyt(now) {
   const b = active();
   if (!b) {
     const f = curFeed(), j = f && !f.usedAt && now - f.fedAt < 24 * H && L.judgeStarter(f, now);
-    return hero({ h: 'Mitä leivotaan?', p: j ? `Juuren tilanne: ${j.h.toLowerCase()}${j.big ? ', ' + j.big : ''}.` : 'Kerro, milloin leivän pitää olla valmis, niin saat aikataulun ja ohjeet vaihe kerrallaan.', act: '<div class="row"><a class="b m" href="#reseptit">Valitse resepti</a><a class="b" href="#aikataulu">Aikataulu</a></div>' }, loafPic())
+    return hero({ h: 'Mitä leivotaan?', p: j ? `Juuren tilanne: ${j.h.toLowerCase()}${j.big ? ', ' + j.big : ''}.` : 'Kerro, milloin leivän pitää olla valmis, niin saat aikataulun ja ohjeet vaihe kerrallaan.', act: '<div class="row"><a class="b m" href="#reseptit">Valitse resepti</a><a class="b" href="#aikataulu">Aikataulu</a></div>' + (fresh() ? '<br>' + mixedBtn() : '') }, loafPic())
       + `<div class="band"><div class="in stack"><p class="s">${esc(conn())}</p></div></div>`;
   }
   const f = feedOf(b), ph = L.phase(b), am = L.amounts(b.recipe), fw = L.forward(b, now, f, pace()), T = b.t;
@@ -198,6 +200,7 @@ function vNyt(now) {
 function vJuuri(now) {
   const f = curFeed(), on = f && !d.refeed, old = feeds().filter(x => x.h0 && x.checks.length).slice(0, 8);
   const j = on && (now - f.fedAt > 36 * H || f.usedAt ? { h: 'Juuri lepää', p: `Ruokittu viimeksi ${klo(f.fedAt, now)}.` + (+set.every ? ` Seuraava ruokinta ${klo(f.fedAt + set.every * H, now)}.` : '') } : L.judgeStarter(f, now));
+  if (j && fresh() && f.checks.length) j.act = mixedBtn(j.ready ? 'm' : '');
   const ok = old.map(x => { const k = x.checks.reduce((a, c) => c.h > a.h ? c : a); return { x, k, r: k.h / x.h0 }; });
   return hero(j || { h: 'Onko juuri valmis?', p: 'Ruoki juuri, merkitse lähtökorkeus ja mittaa uudelleen muutaman tunnin päästä.' }, on ? starterPic(f) : jar(num(d.fh0) || 4, num(d.fh0) || 4, [[2, 'Tuplana']]))
     + `<div class="band"><div class="in two"><div>${on ? starterForm(f) + `<br>${btn('refeed', 'Ruokin uudelleen')}` : `<div class="stack"><h2>Ruokin juuren</h2>${stepper('fh0', 'Korkeus heti ruokinnan jälkeen, cm', .5, 4)}<label>Ruokittu klo, tyhjä = nyt<input id="i-ft" data-d="ft" inputmode="numeric" autocomplete="off" placeholder="esim. 800" value="${esc(d.ft)}"></label><div><p class="t">Juuri : vesi : jauho</p>${chips('fratio', [[1, '1 : 1 : 1'], [2, '1 : 2 : 2'], [5, '1 : 5 : 5']], v => d.fratio === v)}</div><label>Lämpötila, °C${live == null ? '' : ', tyhjä = anturi'}<input id="i-ftemp" data-d="ftemp" inputmode="decimal" autocomplete="off" value="${esc(d.ftemp)}" placeholder="${fi(temp())}"></label>${err()}<div class="row">${btn('newfeed', 'Aloita seuranta', 'm')}${f ? btn('norefeed', 'Takaisin', 'l') : ''}</div></div>`}</div>`
@@ -236,7 +239,7 @@ function vAika(now) {
 <div><p class="t">Muut jauhot, % jauhoista</p>${form.mix.map((x, i) => `<div class="mr"><select id="m-k${i}" data-m="${i}" data-mk="k" aria-label="Jauho ${i + 1}">${Object.entries(FLOURS).map(([k, v]) => `<option value="${k}" ${k === x.k ? 'selected' : ''}>${cap(v.n)}</option>`).join('')}</select><input id="m-p${i}" data-m="${i}" data-mk="p" inputmode="decimal" autocomplete="off" aria-label="Osuus prosentteina" value="${esc(x.p)}">${btn('mixdel', '×', '', `data-i="${i}" aria-label="Poista jauho"`)}</div>`).join('')}<p class="s">Loput ${fi(100 - r.mix.reduce((s, x) => s + x.p, 0))} % on vehnäjauhoa.</p>${notes.map(x => `<p class="note" style="margin-bottom:10px">${esc(x)}</p>`).join('')}${form.mix.length < 4 ? btn('mixadd', 'Lisää jauho') : ''}</div>
 ${form.add.length ? `<div><p class="t">Lisät, % jauhoista</p>${form.add.map((x, i) => `<div class="mr"><label for="a-p${i}">${esc(cap(x.n))}</label><input id="a-p${i}" data-ad="${i}" inputmode="decimal" autocomplete="off" value="${esc(x.p)}">${btn('adddel', '×', '', `data-i="${i}" aria-label="Poista ${esc(x.n)}"`)}</div>`).join('')}</div>` : ''}
 <p class="s">Taikinaa tulee ${g(a.total)}, eli ${rolls ? `${g(a.total / r.pieces)} sämpylää kohti` : `${g(a.total / r.loaves)} leipää kohti`}. Juuren vesi ja jauhot mukaan lukien vettä on ${fi(a.real, 0)} %.${a.real > 76 + r.wg * .1 ? ' Se on aloittelijalle melko löysä taikina.' : ''}</p></div>
-<div><h2>Vaiheet</h2><ul class="tl">${rows.map(([n, at, x]) => `<li><div class="li"><span>${n}</span><span>${klo(at, now)}</span></div>${x ? `<span class="s">${x}</span>` : ''}</li>`).join('')}</ul><p class="s">Arvio perustuu ${fi(o.temp)} asteeseen${o.pace !== 1 ? ' ja aiempien taikinoidesi tahtiin' : ''}. Jos jokin vaihe venyy, loput siirtyvät.</p>${b ? '<p class="note">Yksi leipä on jo työn alla. Arvioi tai hylkää se ensin Nyt-välilehdellä.</p>' : btn('start', 'Aloita leivonta', 'm', p.feasible ? '' : 'disabled')}</div></div></div>`;
+<div><h2>Vaiheet</h2><ul class="tl">${rows.map(([n, at, x]) => `<li><div class="li"><span>${n}</span><span>${klo(at, now)}</span></div>${x ? `<span class="s">${x}</span>` : ''}</li>`).join('')}</ul><p class="s">Arvio perustuu ${fi(o.temp)} asteeseen${o.pace !== 1 ? ' ja aiempien taikinoidesi tahtiin' : ''}. Jos jokin vaihe venyy, loput siirtyvät.</p>${b ? '<p class="note">Yksi leipä on jo työn alla. Arvioi tai hylkää se ensin Nyt-välilehdellä.</p>' : `<div class="row">${btn('start', 'Aloita leivonta', 'm', p.feasible ? '' : 'disabled')}${btn('mixed', 'Taikina on jo sekoitettu')}</div>`}</div></div></div>`;
 }
 
 /* ---------- Reseptit ---------- */
@@ -307,13 +310,21 @@ const twice = (e, f) => { if (e.dataset.ok) return f(); const t = e.textContent;
 const peak = f => f?.h0 && f.checks.length ? Math.round(Math.max(...f.checks.map(c => c.h)) / f.h0 * 10) / 10 : null;
 const newFeed = x => ({ id: newId(), kind: 'feed', fedAt: Date.now(), h0: null, temp: temp(), ratio: 1, checks: [], ...x });
 const tog = (L, v) => L.includes(v) ? L.filter(x => x !== v) : [...L, v];
+function begin(now, s, o, f) { const p = s.p; save({ id: newId(), kind: 'bake', created: now, readyAt: p.cut, recipe: recipe(), temp: o.temp, fixed: warm() != null, target: p.target, off: o.target - p.target, proof: s.proof, skipFeed: o.skipFeed && !f, ...(f && { feedId: f.id }), plan: { feed: f ? f.fedAt : p.feed, mix: p.mix, shape: p.shape, oven: p.oven }, h0: null, readings: [], core: [], t: { fold: [], ...(f && { feed: f.fedAt }) } }, true); form.ready = ''; form.starter = ''; LS.set('hj-form', form); }
 const A = {
   async install() { const p = prompt; if (!p) { steps = !steps; return bar(); } prompt = null; await p.prompt(); if ((await p.userChoice).outcome !== 'accepted') { steps = true; bar(); } },
   hush() { $('#toast').hidden = true; },
   step(e) { const k = e.dataset.k, v = num(d[k]); d[k] = fi(Math.max(0, v == null ? +e.dataset.s : v + +e.dataset.by)); d.err = ''; $('#i-' + k).value = d[k]; },
   surf(e) { d.surf = +e.dataset.v; render(true); }, bub(e) { d.bub = +e.dataset.v; render(true); }, sign(e) { d.s[+e.dataset.v] = !d.s[+e.dataset.v]; render(true); },
   // Leivonta
-  start() { const now = Date.now(), s = pick(now), p = s.p, o = { ...opts(), proof: s.proof }, f = mode() === 'fed' ? fresh() : null; if (!p.feasible || active()) return; save({ id: newId(), kind: 'bake', created: now, readyAt: p.cut, recipe: recipe(), temp: o.temp, fixed: warm() != null, target: p.target, off: o.target - p.target, proof: o.proof, skipFeed: o.skipFeed && !f, ...(f && { feedId: f.id }), plan: { feed: f ? f.fedAt : p.feed, mix: p.mix, shape: p.shape, oven: p.oven }, h0: null, readings: [], core: [], t: { fold: [], ...(f && { feed: f.fedAt }) } }, true); form.ready = ''; form.starter = ''; LS.set('hj-form', form); nav('nyt'); },
+  start() { const now = Date.now(), s = pick(now); if (!s.p.feasible || active()) return; begin(now, s, opts(), mode() === 'fed' ? fresh() : null); nav('nyt'); },
+  // Taikina tehtiin ilman, että leivontaa oli aloitettu apissa
+  mixed() {
+    const b = active(), now = Date.now();
+    if (b) { if (!['feed', 'starter'].includes(L.phase(b))) return nav('nyt'); if (L.phase(b) === 'feed') save({ ...b, skipFeed: true }, true); }
+    else { const o = { ...opts(), skipFeed: true }, t = form.ready ? +new Date(form.ready) : NaN; let s = L.suggest(o, now, t > now ? t : undefined); if (!s.p.feasible) s = L.suggest(o, now); begin(now, s, o, fresh()); }
+    A.mix(); nav('nyt');
+  },
   earliest(e) { form.ready = local(+e.dataset.v); LS.set('hj-form', form); render(true); },
   feed() { const b = active(), f = newFeed({ ratio: b.recipe.ratio }); save(f, true); stamp('feed', { feedId: f.id }); },
   mix() { const b = active(), f = feedOf(b) || (curFeed() && !curFeed().usedAt && Date.now() - curFeed().fedAt < 24 * H ? curFeed() : null); if (f) save({ ...f, usedAt: Date.now() }, true); d.s = [false, false, false]; stamp('mix', { starterPeak: peak(f), usedFeed: f?.id ?? null, ...(live != null && !b.fixed && { temp: live }) }); },
