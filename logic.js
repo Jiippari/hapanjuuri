@@ -46,10 +46,15 @@ export function folds(t, mix, end) {
 }
 // Leipä paistetaan padassa kannen alla, sämpylät pellillä
 export const KIND = {
-  loaf: { n: 'Leipä', bake: 45 * M, lid: 25 * M, core: 40 * M, cool: 2 * H },
-  rolls: { n: 'Sämpylät', bake: 17 * M, lid: 0, core: 14 * M, cool: 45 * M },
+  loaf: { n: 'Leipä', hot: 240, low: 210, bake: 45 * M, lid: 25 * M, core: 40 * M, cool: 2 * H },
+  rolls: { n: 'Sämpylät', rolls: true, bake: 17 * M, lid: 0, core: 14 * M, cool: 45 * M },
 };
-export const kind = b => KIND[b.recipe?.type] || KIND.loaf;
+// Resepti voi tuoda leivälle omat uuniajat: { hot, low, lid, bake, drop }. Ajat minuutteina, drop = lämpö alas heti.
+export function ovenOf(type, o) {
+  const k = KIND[type] || KIND.loaf; if (k.rolls || !(o?.lid > 0 && o.bake > o.lid)) return k;
+  return { ...k, hot: +o.hot || k.hot, low: +o.low || k.low, lid: o.lid * M, bake: o.bake * M, core: (o.bake - 5) * M, drop: !!o.drop };
+}
+export const kind = b => ovenOf(b.recipe?.type, b.recipe?.oven);
 // Sämpylät eivät mahdu muotoiltuina jääkaappiin, joten yön yli sinne menee taikina astiassaan (cold).
 // Leipä menee jääkaappiin muotoiltuna kohotuskorissa. Lämmin taikina nousee jäähtyessään vielä, joten tavoite on matalampi.
 export const inBowl = (type, proof) => type === 'rolls' && proof === 'cold';
@@ -85,7 +90,7 @@ export function pace(bakes) {
 const night = t => { const d = new Date(t), h = d.getHours() + d.getMinutes() / 60; return h >= 23 || h < 6; };
 // o: {temp, target, st, ratio, proof:'cold'|'room', skipFeed, pace}
 export function plan(ready, o, now) {
-  const { bake: BAKE, cool: COOL } = KIND[o.type] || KIND.loaf;
+  const { bake: BAKE, cool: COOL } = ovenOf(o.type, o.oven);
   const bw = inBowl(o.type, o.proof), target = bw ? bowlTarget(o.target) : o.target, up = proofH(o.temp) + COLDUP;
   const bulk = bulkH(o.temp, target, o.st) * (o.pace || 1) * H, start = starterH(o.temp, o.ratio) * H;
   const back = ph => {
@@ -201,9 +206,9 @@ export function alarms(b, feed, now, pc, every, last = feed) {
   }
   if (b?.more && b.more.f === f) add('more', b.more.at, f === 'proof' ? 'Lisäaika on täynnä. Tee painallustesti uudelleen' : bowl(b) ? 'Lisäaika on täynnä. Katso taikina ja laita se jääkaappiin' : 'Lisäaika on täynnä. Katso taikinan merkit');
   if (f === 'chill') add('shape', forward(b, now, feed, pc).at.shape, 'Ota taikina jääkaapista ja muotoile sämpylät');
-  if (f === 'proof') { const o = forward(b, now, feed, pc).at.oven; if (o > now + M) { add('pre', o - PRE, `${EMPTY} Laita sitten ${kind(b) === KIND.loaf ? 'uuni ja pata' : 'uuni'} kuumenemaan`); add('oven', o, `Tee painallustesti. ${kind(b).n} uuniin`); } }
-  if (f === 'oven') { const k = kind(b); if (k.lid) add('lid', b.t.oven + k.lid, 'Ota kansi pois ja laske lämpö 210 asteeseen'); add('core', b.t.oven + k.core, 'Mittaa sisälämpötila'); }
-  if (f === 'cool' && !b.t.cut) add('cut', b.t.out + kind(b).cool, kind(b) === KIND.loaf ? 'Leivän saa nyt leikata' : 'Sämpylät ovat jäähtyneet');
+  if (f === 'proof') { const o = forward(b, now, feed, pc).at.oven; if (o > now + M) { add('pre', o - PRE, `${EMPTY} Laita sitten ${kind(b).rolls ? 'uuni' : 'uuni ja pata'} kuumenemaan`); add('oven', o, `Tee painallustesti. ${kind(b).n} uuniin`); } }
+  if (f === 'oven') { const k = kind(b); if (k.lid) add('lid', b.t.oven + k.lid, k.drop ? 'Ota kansi pois' : `Ota kansi pois ja laske lämpö ${k.low} asteeseen`); add('core', b.t.oven + k.core, 'Mittaa sisälämpötila'); }
+  if (f === 'cool' && !b.t.cut) add('cut', b.t.out + kind(b).cool, kind(b).rolls ? 'Sämpylät ovat jäähtyneet' : 'Leivän saa nyt leikata');
   if (every && last) add('refeed', last.fedAt + every * H, 'Ruoki hapanjuuri');
   return A.sort((a, b) => a.at - b.at);
 }
@@ -253,7 +258,7 @@ export function diagnose(sym, b) {
   const L = ORDER.filter(c => S[c] > 0).sort((a, c) => S[c] - S[a]).map(c => ({ c, cause: CAUSE[c][0], h: CAUSE[c][1], p: CAUSE[c][2], why: why[c] || '' }));
   const ct = L.find(x => x.c === 'cut'); if (ct && b) ct.h = `Anna jäähtyä ${dur(kind(b).cool)}`;
   // Sämpylöissä ei ole kantta
-  if (b && kind(b) === KIND.rolls) for (const x of L) { if (x.c === 'hot') { x.h = 'Lyhennä paistoa'; x.p = 'Ota sämpylät uunista heti, kun keskellä on 96 °C, ja jäähdytä pyyhkeen alla.'; } if (x.c === 'steam') { x.h = 'Lisää höyryä alkuun'; x.p = 'Kaada puoli desiä vettä kuumalle uunipellille, kun laitat sämpylät uuniin.'; } if (x.c === 'open') { x.h = 'Paista pari minuuttia pidempään'; x.p = 'Kuori saa väriä vasta paiston lopussa.'; } }
+  if (b && kind(b).rolls) for (const x of L) { if (x.c === 'hot') { x.h = 'Lyhennä paistoa'; x.p = 'Ota sämpylät uunista heti, kun keskellä on 96 °C, ja jäähdytä pyyhkeen alla.'; } if (x.c === 'steam') { x.h = 'Lisää höyryä alkuun'; x.p = 'Kaada puoli desiä vettä kuumalle uunipellille, kun laitat sämpylät uuniin.'; } if (x.c === 'open') { x.h = 'Paista pari minuuttia pidempään'; x.p = 'Kuori saa väriä vasta paiston lopussa.'; } }
   if (b && L[0]) {
     const p = finalRise(b), T = b.target;
     if (L[0].c === 'under') goal = p != null && p >= T - 5 ? Math.min(90, T + 10) : T;

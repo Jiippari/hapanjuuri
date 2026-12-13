@@ -116,3 +116,11 @@ T('oman reseptin nousutavoite säilyy', () => {
   const G = { n: 'Koe', type: 'loaf', count: 1, white: 500, water: 350, starter: 100, salt: 10, mix: [], add: [], note: '' };
   assert.equal(C.fromGrams({ ...G, target: 30 }).target, 30); assert.ok(!('target' in C.fromGrams({ ...G, target: 0 }))); assert.ok(!('target' in C.fromGrams(G)));
 });
+T('reseptin omat uuniajat ohjaavat paistoa ja hälytyksiä, sämpylöihin ne eivät vaikuta', () => {
+  const oven = { hot: 250, low: 220, lid: 20, bake: 40 }, t = { fold: [], mix: now - 9 * H, shape: now - 2 * H, oven: now }, o = { type: 'loaf', proof: 'room', temp: 24, target: 30, st: 20, skipFeed: true };
+  const p = L.plan(now + 20 * H, { ...o, oven }, now), q = L.plan(now + 20 * H, o, now), x = r => L.alarms(bake({ recipe: { type: 'loaf', st: 20, ...r }, readyAt: p.cut, plan: p, t }), null, now, 1, 0);
+  assert.equal(p.out - p.oven, 40 * M); assert.equal(q.out - q.oven, 45 * M);
+  assert.deepEqual(x({ oven }).map(a => [Math.round((a.at - now) / M), a.msg]), [[20, 'Ota kansi pois ja laske lämpö 220 asteeseen'], [35, 'Mittaa sisälämpötila']]);
+  assert.equal(x({ oven: { ...oven, drop: true } })[0].msg, 'Ota kansi pois'); assert.match(x({})[0].msg, /210/); assert.match(x({ oven: { lid: 0 } })[0].msg, /210/);
+  assert.equal(L.kind({ recipe: { type: 'rolls', oven } }), L.KIND.rolls);
+});
