@@ -23,6 +23,7 @@ p{margin:0 0 12px;max-width:62ch}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,64px);align-items:start}
 .stack{display:grid;gap:18px}
 .s{font-size:15px;color:var(--soft)}.hero .s{color:inherit}
+.hint{margin:8px 0 0}
 .f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:end}
 label{display:grid;gap:5px;font-weight:600;font-size:16px}
 input,select,textarea{font:inherit;font-weight:400;width:100%;min-height:48px;padding:9px 12px;border:1.5px solid var(--soft);border-radius:8px;background:var(--box);color:var(--ink)}
