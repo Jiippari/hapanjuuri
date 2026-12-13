@@ -1,6 +1,6 @@
 // Verkko ensin, välimuisti varalla: uusi versio tulee käyttöön heti, ja appi aukeaa myös ilman yhteyttä.
 // HA-liikenne ja kirjautumisen paluuosoite (?code=…) eivät koskaan mene välimuistiin.
-const CACHE = 'hapanjuuri-v13', FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'recipes.js', 'ha.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'hapanjuuri-v14', FILES = ['./', 'index.html', 'style.css', 'app.js', 'logic.js', 'recipes.js', 'ha.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 const FONTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('hapanjuuri-') && x !== CACHE).map(x => caches.delete(x)))).then(() => self.clients.claim())));

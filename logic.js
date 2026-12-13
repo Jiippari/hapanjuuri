@@ -37,7 +37,13 @@ export const autoTarget = t => Math.round(clamp(75 - (t - 20) / 6 * 25, 50, 75) 
 export const bulkH = (temp, goal, st = 20) => 4.5 * 2 ** ((26 - temp) / 5.5) * Math.sqrt(goal / 50) * Math.sqrt(20 / st);
 export const starterH = (temp, ratio) => 5 * 2 ** ((25 - temp) / 6) * (RATIO[ratio] || 1);
 export const proofH = temp => clamp(1.5 * 2 ** ((24 - temp) / 8), 1, 3.5);
-export const FOLDS = [30, 60, 90], PRE = 45 * M;
+export const FOLDS = [30, 60, 90], REST = 30 * M, PRE = 45 * M;
+// Tekemättömät taittelut. Lepo lasketaan edellisestä tehdystä taittelusta, joten väli on aina vähintään puoli tuntia.
+// Viimeisenkin jälkeen taikina ehtii levätä ennen nousun loppua, muuten taittelu jätetään pois.
+export function folds(t, mix, end) {
+  const k = t.fold.filter(Boolean).length, from = k ? Math.max(mix, ...t.fold.filter(Boolean)) : mix;
+  return FOLDS.map((_, i) => ({ i, at: from + (i - k + 1) * REST })).filter(x => x.i >= k && (x.i === 0 || x.at <= end - REST));
+}
 // Leipä paistetaan padassa kannen alla, sämpylät pellillä
 export const KIND = {
   loaf: { n: 'Leipä', bake: 45 * M, lid: 25 * M, core: 40 * M, cool: 2 * H },
@@ -166,7 +172,9 @@ export function forward(b, now, feed, pc = 1) {
   const add = (k, n, v, done) => L.push({ k, n, t: v, done: !!done });
   if (!b.skipFeed) add('feed', 'Ruoki juuri', tFeed, t.feed);
   add('mix', 'Sekoita taikina', tMix, t.mix);
-  FOLDS.forEach((m, i) => { if (t.fold[i] || (!t.shape && !t.fridge && tMix + m * M > now - 45 * M)) add('fold' + i, `Taittele ${i + 1}/${FOLDS.length}`, t.fold[i] ?? tMix + m * M, t.fold[i]); });
+  t.fold.forEach((x, i) => { if (x) add('fold' + i, `Taittele ${i + 1}/${FOLDS.length}`, x, x); });
+  const F = t.shape || t.fridge ? [] : folds(t, tMix, tUp).filter(x => x.at > now - 45 * M), wait = F[0] ? Math.max(0, now - F[0].at) : 0;
+  F.forEach(x => add('fold' + x.i, `Taittele ${x.i + 1}/${FOLDS.length}`, x.at + wait));
   if (bw) add('fridge', 'Taikina jääkaappiin', tFridge, t.fridge);
   add('shape', b.proof === 'cold' && !bowl(b) ? 'Muotoile ja laita jääkaappiin' : 'Muotoile ja jätä kohoamaan', tShape, t.shape);
   if (!t.oven) add('pre', 'Uuni kuumenemaan', Math.max(tOven - PRE, t.shape ? 0 : tShape), false);
@@ -187,8 +195,8 @@ export function alarms(b, feed, now, pc, every, last = feed) {
   const active = feed && !feed.usedAt && (f === 'starter' && !b.skipFeed || !f || f === 'feed' || f === 'cool');
   if (active && now - feed.fedAt < 24 * H) { const j = judgeStarter(feed, now); if (!j.stop) { if (j.end - j.next > 20 * M && !night(j.next)) add('jcheck', j.next, 'Mittaa juuri'); add('jripe', j.end, 'Juuri on arviolta huipulla, tarkista se'); } }
   if (f === 'bulk') {
-    FOLDS.forEach((m, i) => { if (!b.t.fold[i]) add('fold' + i, b.t.mix + m * M, `Taittele taikina (${i + 1}/${FOLDS.length})`); });
     const j = judgeDough(b, now, pc);
+    folds(b.t, b.t.mix, j.end).forEach(x => add('fold' + x.i, x.at, `Taittele taikina (${x.i + 1}/${FOLDS.length})`));
     if (!j.ready) { const nom = b.nom && !b.h0; if (!nom && j.end - j.next > 20 * M && !night(j.next)) add('dcheck', j.next, 'Mittaa taikina'); add('dripe', j.end, nom ? 'Taikina on arviolta valmis, katso merkit' : 'Taikina on arviolta valmis, mittaa se'); }
   }
   if (f === 'chill') add('shape', forward(b, now, feed, pc).at.shape, 'Ota taikina jääkaapista ja muotoile sämpylät');

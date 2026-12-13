@@ -92,3 +92,12 @@ T('ilman mittausta ei pyydetä mittaamaan, ja muistutus lasketaan uusimmasta ruo
   const b = bake({ h0: null, nom: true, readyAt: now + 40 * H, plan: L.plan(now + 40 * H, o, now), t: { fold: [], mix: now } }), f = t => ({ fedAt: t, h0: 4, temp: 21, ratio: 1, checks: [] }), x = L.alarms(b, f(now - 6 * H), now, 1, 12, f(now));
   assert.deepEqual(x.map(a => a.k), ['fold0', 'fold1', 'fold2', 'dripe', 'refeed'].sort((p, q) => x.findIndex(a => a.k === p) - x.findIndex(a => a.k === q))); assert.ok(!x.some(a => /mittaa/i.test(a.msg))); assert.equal(x.find(a => a.k === 'refeed').at, now + 12 * H);
 });
+T('taittelujen väli on aina vähintään puoli tuntia', () => {
+  const b = f => bake({ readyAt: now + 40 * H, plan: L.plan(now + 40 * H, o, now), t: { fold: f, mix: now } }), at = (f, t) => L.alarms(b(f), null, t, 1, 0).filter(a => /^fold/.test(a.k)).map(a => [a.k, (a.at - now) / M]);
+  assert.deepEqual(at([], now), [['fold0', 30], ['fold1', 60], ['fold2', 90]]);
+  assert.deepEqual(at([now + 50 * M], now + 50 * M), [['fold1', 80], ['fold2', 110]]); // ensimmäinen 20 min myöhässä
+  assert.deepEqual(at([now + 30 * M, now + 75 * M], now + 75 * M), [['fold2', 105]]);
+  assert.deepEqual(L.forward(b([now + 50 * M]), now + 50 * M, null).list.filter(x => /^fold/.test(x.k)).map(x => (x.t - now) / M), [50, 80, 110]);
+  assert.deepEqual(L.forward(b([]), now + 45 * M, null).list.filter(x => /^fold/.test(x.k)).map(x => (x.t - now) / M), [45, 75, 105]); // myöhässä ja kuittaamatta
+  assert.deepEqual(L.folds({ fold: [now + 60 * M] }, now, now + 2.2 * H).map(x => x.i), [1]); // viimeinen ei ehdi enää levätä
+});
