@@ -1,0 +1,77 @@
+blueprint:
+  name: Hapanjuuri – hälytykset puhelimeen
+  description: >-
+    Lähettää puhelimeen tehtävälistan erääntyneet rivit ja merkitsee ne tehdyiksi.
+    Hapanjuuri-appi lisää listaan leivonnan vaiheet.
+  domain: automation
+  source_url: https://github.com/Jiippari/hapanjuuri/blob/main/homeassistant/hapanjuuri_halytykset.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    lista:
+      name: Tehtävälista
+      description: Paikallinen tehtävälista, jonka valitsit myös apin asetuksissa.
+      selector:
+        entity:
+          filter:
+            - domain: todo
+    puhelin:
+      name: Puhelin
+      description: Laite, jossa on Home Assistant -sovellus.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    osoite:
+      name: Napautus avaa
+      default: https://jiippari.github.io/hapanjuuri/
+      selector:
+        text:
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: time_pattern
+    minutes: "/1"
+conditions:
+  - condition: numeric_state
+    entity_id: !input lista
+    above: 0
+actions:
+  - variables:
+      lista: !input lista
+  - action: todo.get_items
+    target:
+      entity_id: !input lista
+    data:
+      status:
+        - needs_action
+    response_variable: haku
+  - variables:
+      nyt: >-
+        {% set ns = namespace(l=[]) %}
+        {% for i in haku[lista]['items'] if i.due is defined and 'T' in i.due and as_datetime(i.due) <= now() %}
+        {% set ns.l = ns.l + [{'uid': i.uid, 'summary': i.summary}] %}
+        {% endfor %}
+        {{ ns.l }}
+  - repeat:
+      for_each: "{{ nyt }}"
+      sequence:
+        - domain: mobile_app
+          type: notify
+          device_id: !input puhelin
+          title: Hapanjuuri
+          message: "{{ repeat.item.summary }}"
+          data:
+            channel: Hapanjuuri
+            importance: high
+            priority: high
+            ttl: 0
+            clickAction: !input osoite
+            url: !input osoite
+        - action: todo.update_item
+          target:
+            entity_id: !input lista
+          data:
+            item: "{{ repeat.item.uid }}"
+            status: completed
+          continue_on_error: true

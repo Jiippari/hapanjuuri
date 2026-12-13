@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import * as L from './logic.js';
+const { H, M } = L, now = +new Date(2026, 11, 14, 9, 0);
+const R = { flour: 500, loaves: 2, hyd: 70, st: 20, salt: 2, ratio: 1 };
+const o = { temp: 21, target: 70, st: 20, ratio: 1, proof: 'cold', skipFeed: false, pace: 1 };
+const T = (n, f) => { f(); console.log('ok', n); };
+const bake = x => ({ id: 'b', kind: 'bake', created: now, recipe: R, temp: 21, target: 70, proof: 'cold', skipFeed: false, h0: 7, readings: [], core: [], t: { fold: [] }, ...x });
+
+T('taikinalaskuri', () => { const a = L.amounts(R); assert.deepEqual([a.flour, a.water, a.starter, a.salt], [1000, 700, 200, 20]); assert.equal(Math.round(a.real), 73); assert.ok(a.feed[0] * 3 >= 220); });
+T('aikataulu päättyy annettuun hetkeen ja välttää yön', () => {
+  const ready = +new Date(2026, 11, 20, 10, 0), p = L.plan(ready, o, now); assert.equal(p.cut, ready); assert.ok(p.feasible && p.proofH >= 8 && p.proofH <= 16);
+  assert.ok(p.feed < p.mix && p.mix < p.shape && p.shape < p.oven && p.oven < p.out); assert.ok(Math.abs(p.mix - p.feed - L.starterH(21, 1) * H) < 1);
+});
+T('liian tiukka aika hylätään, ehdotettu aika käy', () => { const p = L.plan(now + 5 * H, o, now); assert.ok(!p.feasible); assert.ok(L.plan(p.earliest, o, now).feasible); });
+T('lämpimässä nousee nopeammin', () => { const r = L.bulkH(21, 50) / L.bulkH(26, 50); assert.ok(r > 1.7 && r < 2.1); assert.equal(L.autoTarget(26), 50); assert.equal(L.autoTarget(20), 75); });
+T('viivästys siirtää loppuja, kylmänousu joustaa', () => {
+  const p = L.plan(now + 40 * H, o, now), b = bake({ readyAt: p.cut, plan: p, t: { fold: [], feed: p.feed, mix: p.mix } }), a = L.forward(b, p.mix, null);
+  assert.ok(Math.abs(a.late) < M); const s = p.shape + 2 * H, c = L.forward({ ...b, t: { ...b.t, shape: s } }, s, null); assert.ok(c.late <= Math.max(0, (s + 8 * H) - p.oven) + M);
+  const z = p.shape + 14 * H; assert.ok(L.forward({ ...b, t: { ...b.t, shape: z } }, z, null).late > H);
+});
+T('huonenousussa viive siirtyy suoraan', () => { const q = { ...o, proof: 'room' }, p = L.plan(now + 40 * H, q, now), b = bake({ proof: 'room', readyAt: p.cut, plan: p, t: { fold: [], feed: p.feed, mix: p.mix, shape: p.shape + 2 * H } }); assert.ok(Math.abs(L.forward(b, p.shape + 2 * H, null).late - 2 * H) < M); });
+T('juuren arviot', () => {
+  const f = { fedAt: now, h0: 4, temp: 22, ratio: 1, checks: [] }, J = c => L.judgeStarter({ ...f, checks: c }, c.at(-1).t);
+  assert.equal(J([{ t: now + 3 * H, h: 5.5, surf: 0, bub: 1 }]).h, 'Odota vielä'); assert.ok(J([{ t: now + 6 * H, h: 8.5, surf: 0, bub: 1 }]).ready);
+  assert.equal(J([{ t: now + 6 * H, h: 8.5, surf: 0, bub: 1 }, { t: now + 8 * H, h: 7, surf: 2, bub: 1 }]).h, 'Huippu meni jo ohi'); assert.equal(J([{ t: now + 6 * H, h: 5.5, surf: 2, bub: 0 }]).h, 'Ruoki vielä uudelleen');
+});
+T('taikinan arviot', () => {
+  const J = (h, s) => L.judgeDough(bake({ t: { fold: [], mix: now }, readings: [{ t: now + 7 * H, h, s }] }), now + 7 * H);
+  assert.equal(J(9, [1, 0, 0]).h, 'Odota vielä'); assert.equal(J(12, [1, 1, 0]).h, 'Valmis muotoiltavaksi'); assert.equal(J(12, [0, 0, 0]).h, 'Tavoite on täynnä'); assert.equal(J(14, [1, 1, 1]).h, 'Muotoile heti');
+});
+T('hälytykset koskevat vain käynnissä olevaa vaihetta eivätkä liiku itsestään', () => {
+  const b = bake({ readyAt: now + 40 * H, plan: L.plan(now + 40 * H, o, now), t: { fold: [], mix: now } }), x = L.alarms(b, null, now, 1, 0), y = L.alarms(b, null, now + 10 * M, 1, 0);
+  assert.deepEqual(x.map(a => a.k), ['fold0', 'fold1', 'fold2', 'dcheck', 'dripe']); assert.deepEqual(x, y);
+  const c = { ...b, t: { fold: [], mix: now, shape: now, oven: now } }; assert.deepEqual(L.alarms(c, null, now, 1, 0).map(a => a.k), ['lid', 'core']);
+  assert.deepEqual(L.alarms({ ...c, t: { ...c.t, out: now } }, null, now, 1, 0).map(a => a.at), [now + 2 * H]);
+  assert.equal(L.alarms(null, { fedAt: now, h0: 4, temp: 21, ratio: 1, checks: [] }, now, 1, 24).at(-1).at, now + 24 * H);
+});
+T('vianetsintä: yksi muutos kerrallaan', () => {
+  const t = { fold: [], mix: now, shape: now + 6 * H, oven: now + 18 * H, out: now + 19 * H, cut: now + 22 * H }, r = h => [{ t: now + 6 * H, h, s: [] }], D = x => L.advise(bake({ t, crumb: 'gummy', crust: 'hard', core: [{ t: 0, c: 97 }], readings: r(12), ...x }));
+  let a = D({ readings: r(9.4) }); assert.equal(a.c, 'under'); assert.equal(a.g, 70); assert.equal(D({ core: [{ t: 0, c: 92 }] }).c, 'core'); assert.equal(D({ t: { ...t, cut: t.out + 30 * M } }).c, 'cut');
+  a = D({}); assert.equal(a.c, 'under'); assert.equal(a.g, 80); assert.equal(D({ crumb: 'good' }).c, 'hot'); assert.equal(D({ crumb: 'good', crust: 'good' }).h, 'Toista sama uudelleen');
+  a = D({ crumb: 'flat', crust: 'good', readings: r(13.5) }); assert.equal(a.c, 'over'); assert.equal(a.g, 60); assert.equal(D({ crumb: 'dense', starterPeak: 1.5 }).c, 'weak');
+});
+T('muutokset edelliseen', () => { const a = bake({ readings: [{ t: 1, h: 9.4, s: [] }] }), b = bake({ readings: [{ t: 1, h: 11.5, s: [] }], recipe: { ...R, hyd: 65 } }); assert.deepEqual(L.changes(b, a), ['nousu 34 %'.replace(' ', ' ') + ' → 64 %', 'vesi 70 % → 65 %']); });
+T('yhdistäminen: uudempi voittaa, poisto säilyy', () => { const m = L.merge({ a: { upd: 2, v: 1 }, b: { upd: 1 } }, { a: { upd: 1, v: 0 }, b: { upd: 3, del: true } }); assert.equal(m.recs.a.v, 1); assert.ok(m.recs.b.del && m.changed); });
+T('sämpylät ja täysjyvä', () => {
+  const r = { ...R, loaves: 1, type: 'rolls', wg: 20 }, a = L.amounts(r); assert.deepEqual([a.white, a.wg, a.water], [400, 100, 350]); assert.equal(L.wgTarget(75, 20), 65); assert.equal(L.wgTarget(50, 40), 50);
+  const p = L.plan(now + 40 * H, { ...o, type: 'rolls' }, now); assert.equal(p.cut - p.oven, 62 * M);
+  const b = bake({ recipe: r, readyAt: p.cut, plan: p, t: { fold: [], mix: now, shape: now, oven: now } }); assert.deepEqual(L.alarms(b, null, now, 1, 0).map(x => x.k), ['core']); assert.equal(L.forward(b, now, null).at.cut, now + 62 * M);
+  const c = { ...b, crumb: 'gummy', crust: 'good', readings: [{ t: now, h: 12, s: [] }], core: [{ t: 0, c: 97 }], t: { ...b.t, out: now, cut: now + 50 * M } }; assert.notEqual(L.advise(c).c, 'cut');
+});
+T('ehdotettu aika välttää yön', () => { const q = { ...o, type: 'rolls', temp: 25, target: 50, skipFeed: true }, b = now + 6 * H, t = L.daytime(L.plan(now, q, b).earliest, q, b), p = L.plan(t, q, b); assert.ok(p.feasible); assert.equal(p.nights, 0); });

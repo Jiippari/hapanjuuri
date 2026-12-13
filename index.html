@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="fi"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https: wss:; object-src 'none'; base-uri 'none'">
+<title>Hapanjuuri</title>
+<meta name="description" content="Hapanjuurileivonnan apuri: aikataulu, leivontatila, juuren seuranta ja leipäpäiväkirja.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f8cc47" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#4a320b" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" crossorigin href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head><body>
+<nav aria-label="Päävalikko"><div>
+<a href="#nyt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c0-5 4-8 9-8s9 3 9 8c0 3-1 5-3 5H6c-2 0-3-2-3-5zM8 10l2 3M12 9l2 3"/></svg>Nyt</a>
+<a href="#juuri"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12M7 3v15a3 3 0 0 0 3 3h4a3 3 0 0 0 3-3V3M7 11c3-2 7 2 10 0"/></svg>Juuri</a>
+<a href="#aikataulu"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Aikataulu</a>
+<a href="#paivakirja"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM9 9h6M9 13h6"/></svg>Päiväkirja</a>
+<a href="#asetukset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Asetukset</a>
+</div></nav>
+<main id="app"></main>
+<div id="toast" class="toast" role="alert" hidden></div>
+<noscript>Appi tarvitsee JavaScriptin.</noscript>
+<script type="module" src="app.js"></script>
+</body></html>
