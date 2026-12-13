@@ -112,3 +112,7 @@ T('hälytysteksti kertoo aiheen', () => {
   assert.equal(s(w.slice(0, 1)), 'Seuraava hälytys klo 20.00: Ruoki hapanjuuri.');
   assert.match(s(w), /^Seuraava hälytys klo 20\.00: Ruoki hapanjuuri\. Sen jälkeen .*6\.09: Muotoile sämpylät\. Lisäksi 1 muu\.$/);
 });
+T('oman reseptin nousutavoite säilyy', () => {
+  const G = { n: 'Koe', type: 'loaf', count: 1, white: 500, water: 350, starter: 100, salt: 10, mix: [], add: [], note: '' };
+  assert.equal(C.fromGrams({ ...G, target: 30 }).target, 30); assert.ok(!('target' in C.fromGrams({ ...G, target: 0 }))); assert.ok(!('target' in C.fromGrams(G)));
+});

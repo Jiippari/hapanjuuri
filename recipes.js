@@ -41,7 +41,7 @@ export const RECIPES = [
 export function fromGrams(x) {
   const F = x.white + x.mix.reduce((s, m) => s + m.p, 0), c = v => Math.round(v / F * 1e4) / 100;
   if (!(F > 0)) return null;
-  return { n: x.n, type: x.type, flour: Math.round(F / (x.type === 'loaf' ? x.count : 1)), count: x.count, mix: x.mix.filter(m => m.p).map(m => ({ k: m.k, p: c(m.p) })), add: x.add.filter(m => m.p && m.n).map(m => ({ n: m.n, p: c(m.p) })), hyd: c(x.water), st: c(x.starter), salt: c(x.salt), note: x.note, grams: x };
+  return { n: x.n, type: x.type, flour: Math.round(F / (x.type === 'loaf' ? x.count : 1)), count: x.count, mix: x.mix.filter(m => m.p).map(m => ({ k: m.k, p: c(m.p) })), add: x.add.filter(m => m.p && m.n).map(m => ({ n: m.n, p: c(m.p) })), hyd: c(x.water), st: c(x.starter), salt: c(x.salt), ...(x.target > 0 && { target: x.target }), note: x.note, grams: x };
 }
 // Sekoitusjärjestys. a = amounts(), g = grammojen muotoilu. Ainekset tunnistetaan nimestä, jotta omatkin reseptit toimivat.
 const KINDS = { soak: /liotu/i, seed: /siemen/i, fat: /öljy|^voi|rasva|margariini/i, wet: /hunaj|siirap|soker|maito|piimä|jogur/i };
