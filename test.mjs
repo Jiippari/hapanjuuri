@@ -82,3 +82,9 @@ T('oma resepti grammoista palautuu samoiksi grammoiksi', () => {
   const G = { n: 'Koe', type: 'loaf', count: 2, white: 800, water: 730, starter: 210, salt: 21, mix: [{ k: 'rye', p: 150 }, { k: 'other', p: 50 }], add: [{ n: 'hunajaa', p: 30 }], note: '' }, r = C.fromGrams(G), a = L.amounts({ ...r, loaves: 2, ratio: 1 });
   assert.equal(r.flour, 500); assert.deepEqual([a.white, a.water, a.starter, a.salt, a.parts[0].v, a.add[0].v].map(Math.round), [800, 730, 210, 21, 150, 30]); assert.equal(C.fromGrams({ ...G, white: 0, mix: [] }), null);
 });
+T('sekoitusohje seuraa reseptiä', () => {
+  const S = id => C.mixSteps(L.amounts({ ...C.byId(id), flour: 500, loaves: 1, ratio: 1 }), v => Math.round(v) + ' g');
+  let x = S('ohrasampyla'); assert.equal(x.length, 6); assert.match(x[0], /320 g vettä.*100 g juurta\. Jätä 20 g/); assert.match(x[3], /10 g suolaa/); assert.match(x[4], /15 g rypsiöljyä/);
+  assert.match(S('kaurasampyla')[0], /100 g juurta ja 10 g hunajaa/); assert.ok(!/öljy/.test(S('perus').join()));
+  x = S('siemen'); assert.match(x[0], /75 g siemeniä ja 75 g vettä/); assert.match(x.at(-1), /ensimmäisessä taittelussa/);
+});
