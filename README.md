@@ -7,7 +7,7 @@ Puhelimeen asennettava appi hapanjuurileivän leipomiseen: https://jiippari.gith
 - **Aikataulu**: laskee vaiheet taaksepäin valmistumisajasta ja ainesten määrät grammoina
 - **Päiväkirja**: kuvat, arviot, muutokset edelliseen leipään ja vianetsintä
 
-Asennus Androidissa: avaa osoite Chromessa, valikko ⋮ ja Asenna sovellus.
+Asennus Androidissa: avaa osoite Chromessa ja paina Asenna Hapanjuuri, tai valikosta ⋮ Lisää aloitusnäytölle.
 
 ## Home Assistant (valinnainen)
 

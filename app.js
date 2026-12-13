@@ -117,6 +117,13 @@ function timeline(b, fw) {
   return `<h2>Aikataulu</h2><ul class="tl">${fw.list.map((x, n) => `<li class="${x.done ? 'done' : n === i ? 'now' : ''}"><div class="li"><span>${x.n}</span><span>${x.done ? `<input type="time" data-t="${x.k}" aria-label="${x.n}, toteutunut aika" value="${hm(x.t)}">` : klo(x.t)}</span></div></li>`).join('')}</ul><p class="s">${Math.abs(fw.late) < 15 * M ? 'Leivonta on aikataulussa.' : fw.late > 0 ? `Leivonta valmistuu ${dur(fw.late)} suunniteltua myöhemmin.` : `Leivonta valmistuu ${dur(-fw.late)} suunniteltua aiemmin.`} Toteutuneita kellonaikoja voi korjata.</p>`;
 }
 
+/* ---------- Asennus puhelimeen ---------- */
+let prompt = null, installed = false;
+const standalone = () => installed || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; render(); });
+addEventListener('appinstalled', () => { installed = true; prompt = null; toast('Hapanjuuri on asennettu. Avaa se aloitusnäytöltä.'); render(true); });
+const install = () => standalone() ? '' : `<div class="note"><h3>Asenna puhelimeen</h3>${prompt ? `<p>Saat apista oman kuvakkeen, ja se aukeaa koko näytölle.</p>${btn('install', 'Asenna Hapanjuuri', 'm')}` : /iPhone|iPad/.test(navigator.userAgent) ? '<p style="margin:0">Avaa tämä sivu Safarissa, paina Jaa ja valitse Lisää Koti-valikkoon.</p>' : '<p style="margin:0">Avaa tämä sivu Chromessa, paina oikean yläkulman ⋮-valikkoa ja valitse Lisää aloitusnäytölle tai Asenna sovellus.</p>'}</div>`;
+
 /* ---------- Nyt: yksi vaihe kerrallaan ---------- */
 const PH = ['feed', 'starter', 'bulk', 'proof', 'oven', 'cool'];
 function vNyt(now) {
@@ -124,7 +131,7 @@ function vNyt(now) {
   if (!b) {
     const f = curFeed(), j = f && !f.usedAt && now - f.fedAt < 24 * H && L.judgeStarter(f, now);
     return hero({ h: 'Mitä leivotaan?', p: j ? `Juuren tilanne: ${j.h.toLowerCase()}${j.big ? ', ' + j.big : ''}.` : 'Kerro, milloin leivän pitää olla valmis, niin saat aikataulun ja ohjeet vaihe kerrallaan.', act: `<a class="b m" href="#aikataulu">Suunnittele leipä</a>` }, loafPic())
-      + `<div class="band"><div class="in"><p class="s">${esc(conn())}</p></div></div>`;
+      + `<div class="band"><div class="in stack">${install()}<p class="s">${esc(conn())}</p></div></div>`;
   }
   const f = feedOf(b), ph = L.phase(b), am = L.amounts(b.recipe), fw = L.forward(b, now, f, pace()), T = b.t;
   const pre = `<div class="prog" role="img" aria-label="Vaihe ${PH.indexOf(ph) + 1}/6">${PH.map((x, i) => `<i class="${i <= PH.indexOf(ph) ? 'on' : ''}"></i>`).join('')}</div>`;
@@ -218,7 +225,7 @@ function vAset() {
   const s = ha.status, on = s === 'on', my = 'https://my.home-assistant.io/redirect/';
   const T = { off: 'Yhdistä Home Assistantiin', connecting: 'Yhdistetään…', down: 'Home Assistant ei vastaa', auth: 'Kirjaudu uudelleen', on: live != null ? 'Keittiössä on' : 'Yhteys toimii' };
   return hero({ h: T[s], big: on && live != null ? fi(live) + ' °C' : '', p: on ? (set.list ? esc(alarmInfo) || 'Hälytykset ovat käytössä.' : 'Valitse vielä hälytyslista.') : s === 'off' ? 'Saat lämpötilan anturista, hälytykset puhelimeen ja merkinnät talteen HA:han.' : s === 'down' ? 'Yritän yhdistää uudelleen automaattisesti. Appi toimii sillä välin ilman yhteyttä.' : '' })
-    + `<div class="band"><div class="in two"><div class="stack">${s === 'off' || s === 'auth' ? `<h2>Home Assistant</h2><label>HA:n ulkoinen osoite<input id="i-url" data-d="url" type="url" inputmode="url" autocomplete="url" placeholder="https://….ui.nabu.casa" value="${esc(d.url || ha.conf?.url)}"></label><p class="s">Nabu Casan osoite on HA:ssa kohdassa Asetukset, Home Assistant Cloud, Etäkäyttö. Osoite ja kirjautuminen tallentuvat vain tähän laitteeseen.</p>${err()}<div>${btn('login', 'Kirjaudu HA:han', 'm')}</div>`
+    + `<div class="band"><div class="in two"><div class="stack">${install()}${s === 'off' || s === 'auth' ? `<h2>Home Assistant</h2><label>HA:n ulkoinen osoite<input id="i-url" data-d="url" type="url" inputmode="url" autocomplete="url" placeholder="https://….ui.nabu.casa" value="${esc(d.url || ha.conf?.url)}"></label><p class="s">Nabu Casan osoite on HA:ssa kohdassa Asetukset, Home Assistant Cloud, Etäkäyttö. Osoite ja kirjautuminen tallentuvat vain tähän laitteeseen.</p>${err()}<div>${btn('login', 'Kirjaudu HA:han', 'm')}</div>`
       : `<h2>Home Assistant</h2><label>Lämpötila-anturi<select id="s-sensor" data-set="sensor" ${on ? '' : 'disabled'}><option value="">Ei anturia, syötän itse</option>${sensors.map(x => `<option value="${esc(x.id)}" ${set.sensor === x.id ? 'selected' : ''}>${esc(x.n)} (${esc(x.v)} °C)</option>`).join('')}</select></label><label>Hälytyslista<select id="s-list" data-set="list" ${on ? '' : 'disabled'}><option value="">Ei hälytyksiä</option>${lists.map(x => `<option value="${esc(x.id)}" ${set.list === x.id ? 'selected' : ''}>${esc(x.n)}</option>`).join('')}</select></label><div class="row">${btn('test', 'Lähetä testihälytys', 'm', on && set.list ? '' : 'disabled')}${btn('refresh', 'Päivitä listat', 'l', on ? '' : 'disabled')}</div>${err()}<div>${btn('logout', 'Katkaise yhteys', 'l')}</div>`}
 <label class="sw"><input type="checkbox" data-set="wake" id="s-wake" ${set.wake ? 'checked' : ''}>Pidä näyttö päällä leivonnan aikana</label>
 <h2>Varmuuskopio</h2><p>Merkinnät tallentuvat tähän laitteeseen${on ? ' ja HA:han' : ''}. Kuvat ovat vain tässä laitteessa, joten lataa niistä joskus kopio.</p><div class="row">${btn('export', 'Lataa varmuuskopio')}<label class="b" for="import" style="position:relative">Palauta kopiosta<input type="file" id="import" accept="application/json,.json" style="position:absolute;inset:0;opacity:0;height:100%"></label></div></div>
@@ -249,6 +256,7 @@ const peak = f => f?.h0 && f.checks.length ? Math.round(Math.max(...f.checks.map
 const newFeed = x => ({ id: newId(), kind: 'feed', fedAt: Date.now(), h0: null, temp: temp(), ratio: 1, checks: [], ...x });
 const tog = (L, v) => L.includes(v) ? L.filter(x => x !== v) : [...L, v];
 const A = {
+  async install() { const p = prompt; if (!p) return; prompt = null; await p.prompt(); const r = await p.userChoice; if (r.outcome !== 'accepted') toast('Asennus peruttiin. Voit asentaa myöhemmin Chromen ⋮-valikosta.'); render(true); },
   hush() { $('#toast').hidden = true; },
   step(e) { const k = e.dataset.k, v = num(d[k]); d[k] = fi(Math.max(0, v == null ? +e.dataset.s : v + +e.dataset.by)); d.err = ''; $('#i-' + k).value = d[k]; },
   surf(e) { d.surf = +e.dataset.v; render(true); }, bub(e) { d.bub = +e.dataset.v; render(true); }, sign(e) { d.s[+e.dataset.v] = !d.s[+e.dataset.v]; render(true); },
