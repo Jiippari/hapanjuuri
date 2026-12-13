@@ -1,5 +1,6 @@
 // Laskenta ilman käyttöliittymää: kestot, aikataulu, arviot, hälytykset ja vianetsintä.
 // Ajat ovat millisekunteja. Testit: node test.mjs
+import { FLOURS } from './recipes.js';
 export const H = 36e5, M = 6e4;
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const fi = (v, d = 1) => (+v).toLocaleString('fi-FI', { maximumFractionDigits: d });
@@ -23,9 +24,13 @@ export const RATIO = { 1: 1, 2: 1.25, 5: 1.7 };
 export function amounts(r) {
   const F = r.flour * r.loaves, water = F * r.hyd / 100, starter = F * r.st / 100, salt = F * r.salt / 100;
   const part = Math.ceil((starter + 20) / (1 + 2 * r.ratio) / 5) * 5; // 20 g jää juuren jatkoksi
-  const wg = F * (r.wg || 0) / 100;
-  return { flour: F, white: F - wg, wg, water, starter, salt, total: F + water + starter + salt, real: (water + starter / 2) / (F + starter / 2) * 100, feed: [part, part * r.ratio, part * r.ratio] };
+  // Vanhoissa merkinnöissä on vain täysjyvän osuus ja laji, uusissa koko jauhoseos
+  const mix = Array.isArray(r.mix) ? r.mix.map(x => ({ n: FLOURS[x.k]?.g || String(x.k), p: +x.p || 0 })) : r.wg ? [{ n: 'täysjyvää' + (r.wgn ? ', ' + r.wgn : ''), p: r.wg }] : [];
+  const gr = x => ({ n: String(x.n), v: F * (+x.p || 0) / 100 }), sum = L => L.reduce((s, x) => s + x.v, 0), parts = mix.map(gr), add = (Array.isArray(r.add) ? r.add : []).map(gr), wg = sum(parts);
+  return { flour: F, white: F - wg, wg, parts, add, water, starter, salt, total: F + water + starter + salt + sum(add), real: (water + starter / 2) / (F + starter / 2) * 100, feed: [part, part * r.ratio, part * r.ratio] };
 }
+
+export const mixText = r => Array.isArray(r.mix) ? r.mix.map(x => `${FLOURS[x.k]?.n || x.k} ${fi(x.p)} %`).join(', ') : r.wg > 0 ? `täysjyvää ${fi(r.wg)} %${r.wgn ? ' (' + r.wgn + ')' : ''}` : '';
 
 /* ---------- Kestot ---------- */
 export const autoTarget = t => Math.round(clamp(75 - (t - 20) / 6 * 25, 50, 75) / 5) * 5;
@@ -255,7 +260,9 @@ export function advise(b) {
 export function changes(b, a) {
   if (!a) return [];
   const L = [], c = (n, x, y, f, min) => { if (x != null && y != null && Math.abs(y - x) >= min) L.push(`${n} ${f(x)} → ${f(y)}`); }, pr = v => fi(v, 0) + ' %', D = (x, i, j) => x.t[i] && x.t[j] ? x.t[j] - x.t[i] : null;
-  c('nousu', finalRise(a), finalRise(b), pr, 5); c('täysjyvä', a.recipe.wg || 0, b.recipe.wg || 0, pr, 1); c('vesi', a.recipe.hyd, b.recipe.hyd, pr, 1); c('juuri', a.recipe.st, b.recipe.st, pr, 1); c('suola', a.recipe.salt, b.recipe.salt, v => fi(v) + ' %', .1);
+  c('nousu', finalRise(a), finalRise(b), pr, 5); c('täysjyvä', a.recipe.wg || 0, b.recipe.wg || 0, pr, 1);
+  if (Array.isArray(a.recipe.mix) && Array.isArray(b.recipe.mix) && Math.abs((a.recipe.wg || 0) - (b.recipe.wg || 0)) < 1 && mixText(a.recipe) !== mixText(b.recipe)) L.push(`jauhot ${mixText(a.recipe) || 'vehnä'} → ${mixText(b.recipe) || 'vehnä'}`);
+  c('vesi', a.recipe.hyd, b.recipe.hyd, pr, 1); c('juuri', a.recipe.st, b.recipe.st, pr, 1); c('suola', a.recipe.salt, b.recipe.salt, v => fi(v) + ' %', .1);
   c('lämpötila', tempOf(a), tempOf(b), v => fi(v) + ' °C', 1); c('sisälämpö', a.core?.at(-1)?.c, b.core?.at(-1)?.c, v => fi(v, 0) + ' °C', 1);
   if (a.proof !== b.proof) L.push(b.proof === 'cold' ? 'kylmänousu huonenousun tilalle' : 'huonenousu kylmänousun tilalle'); else c('viimeinen nousu', D(a, 'shape', 'oven'), D(b, 'shape', 'oven'), dur, H);
   c('jäähdytys', D(a, 'out', 'cut'), D(b, 'out', 'cut'), dur, 20 * M);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as L from './logic.js';
+import * as C from './recipes.js';
 const { H, M } = L, now = +new Date(2026, 11, 14, 9, 0);
 const R = { flour: 500, loaves: 2, hyd: 70, st: 20, salt: 2, ratio: 1 };
 const o = { temp: 21, target: 70, st: 20, ratio: 1, proof: 'cold', skipFeed: false, pace: 1 };
@@ -64,4 +65,20 @@ T('sämpylätaikina jääkaapissa: vaiheet, jousto ja hälytys', () => {
   assert.deepEqual(L.alarms(f, null, p.fridge + H, 1, 0).map(a => a.k), ['shape']);
   const g = { ...f, t: { ...f.t, shape: p.shape } }; assert.ok(Math.abs(L.forward(g, p.shape, null).at.oven - p.oven) < M); assert.deepEqual(L.alarms(g, null, p.shape, 1, 0).map(a => a.k), ['pre', 'oven']); assert.match(L.alarms(g, null, p.shape, 1, 0)[0].msg, /^Ota anturi.*uuni kuumenemaan$/);
   const d = { ...b, t: { ...b.t, shape: p.fridge } }, w = L.forward(d, p.fridge, null); assert.ok(!w.list.some(x => x.k === 'fridge')); assert.ok(w.at.oven - p.fridge < 2 * H);
+});
+T('reseptit noudattavat omia ohjearvoja ja määrät täsmäävät', () => {
+  assert.equal(new Set(C.RECIPES.map(r => r.id)).size, C.RECIPES.length);
+  for (const r of C.RECIPES) {
+    assert.deepEqual(C.mixNotes(r.mix), [], r.n); assert.ok(L.KIND[r.type] && C.LEVEL[r.lvl] && r.tip && r.d, r.n);
+    const a = L.amounts({ ...r, flour: 500, loaves: 1, ratio: 1 }), s = x => x.reduce((t, y) => t + y.v, 0);
+    assert.ok(Math.abs(a.white + s(a.parts) - 500) < 1e-9 && Math.abs(a.total - 500 - a.water - a.starter - a.salt - s(a.add)) < 1e-9, r.n); assert.ok(a.real <= 76 + C.wgOf(r.mix) * .1, r.n + ' ' + a.real);
+  }
+});
+T('jauhojen neuvot ja vanhat merkinnät', () => {
+  assert.equal(C.mixNotes([{ k: 'barley', p: 40 }]).length, 1); assert.equal(C.mixNotes([{ k: 'rye', p: 15 }, { k: 'oat', p: 15 }]).length, 1); assert.equal(C.mixNotes([{ k: 'wwheat', p: 30 }]).length, 0); assert.equal(C.wgOf([{ k: 'durum', p: 30 }, { k: 'rye', p: 10 }]), 10);
+  const old = L.amounts({ ...R, loaves: 1, wg: 20, wgn: 'ohra' }); assert.deepEqual(old.parts, [{ n: 'täysjyvää, ohra', v: 100 }]); assert.equal(L.mixText({ wg: 20, wgn: 'ohra' }), 'täysjyvää 20 % (ohra)');
+});
+T('oma resepti grammoista palautuu samoiksi grammoiksi', () => {
+  const G = { n: 'Koe', type: 'loaf', count: 2, white: 800, water: 730, starter: 210, salt: 21, mix: [{ k: 'rye', p: 150 }, { k: 'other', p: 50 }], add: [{ n: 'hunajaa', p: 30 }], note: '' }, r = C.fromGrams(G), a = L.amounts({ ...r, loaves: 2, ratio: 1 });
+  assert.equal(r.flour, 500); assert.deepEqual([a.white, a.water, a.starter, a.salt, a.parts[0].v, a.add[0].v].map(Math.round), [800, 730, 210, 21, 150, 30]); assert.equal(C.fromGrams({ ...G, white: 0, mix: [] }), null);
 });

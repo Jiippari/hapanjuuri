@@ -1,5 +1,6 @@
 import * as L from './logic.js';
 import { HA } from './ha.js';
+import { FLOURS, RECIPES, LEVEL, byId, wgOf, mixNames, mixNotes, fromGrams } from './recipes.js';
 const { H, M, fi, klo, dur, pvm, clamp } = L;
 const $ = s => document.querySelector(s), app = $('#app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
@@ -10,8 +11,11 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 /* ---------- Tila ---------- */
 let recs = LS.get('hj-recs', {});
 const set = { sensor: '', list: '', every: 0, wake: true, ...LS.get('hj-set', {}) };
-const form = { type: 'loaf', wg: 0, wgn: 'ohra', flour: 500, loaves: 1, hyd: 70, st: 20, salt: 2, pieces: 12, ratio: 1, fin: 'auto', starter: '', temp: '', warm: '', target: '', ready: '', ...LS.get('hj-form', {}) };
-const d = { h: '', h0: '', core: '', surf: 0, bub: 1, s: [false, false, false], fh0: '', ft: '', ftemp: '', fratio: 1, sym: [], rate: null, refeed: false, url: '', err: '' };
+const form = { type: 'loaf', mix: null, add: [], rid: '', flour: 500, loaves: 1, hyd: 70, st: 20, salt: 2, pieces: 12, ratio: 1, fin: 'auto', starter: '', temp: '', warm: '', target: '', ready: '', ...LS.get('hj-form', {}) };
+// Aiempi versio tallensi vain täysjyvän osuuden ja lajin
+if (!Array.isArray(form.mix)) { const p = num(form.wg), n = String(form.wgn || ''); form.mix = p > 0 ? [{ k: /ohra/i.test(n) ? 'barley' : /kaura/i.test(n) ? 'oat' : /ruis/i.test(n) ? 'rye' : /spel/i.test(n) ? 'spelt' : /graham/i.test(n) ? 'graham' : 'wwheat', p }] : []; delete form.wg; delete form.wgn; }
+if (!Array.isArray(form.add)) form.add = [];
+const d = { h: '', h0: '', core: '', surf: 0, bub: 1, s: [false, false, false], fh0: '', ft: '', ftemp: '', fratio: 1, sym: [], rate: null, refeed: false, url: '', err: '', rf: 'all', ro: '', nr: LS.get('hj-draft', null) };
 let live = null, sensors = [], lists = [], alarmInfo = '', synced = '';
 
 const all = k => Object.values(recs).filter(r => r.kind === k && !r.del);
@@ -19,11 +23,13 @@ const feeds = () => all('feed').sort((a, b) => b.fedAt - a.fedAt);
 const bakes = () => all('bake');
 const active = () => bakes().filter(b => L.phase(b) !== 'done').sort((a, b) => b.created - a.created)[0];
 const past = () => bakes().filter(b => b.t.out).sort((a, b) => b.t.out - a.t.out);
+const own = () => all('recipe').sort((a, b) => a.n.localeCompare(b.n, 'fi'));
+const recOf = id => byId(id) || (recs[id]?.kind === 'recipe' && !recs[id].del ? { ...recs[id], tip: recs[id].note } : null);
 const pace = () => L.pace(bakes());
 const feedOf = b => (b?.feedId && recs[b.feedId] && !recs[b.feedId].del ? recs[b.feedId] : null);
 const curFeed = () => feeds()[0];
 const temp = () => live ?? num(form.temp) ?? 21;
-const goal0 = () => { const b = past().find(b => b.ratedAt && (b.recipe.type || 'loaf') === form.type && Math.abs((b.recipe.wg || 0) - (num(form.wg) || 0)) < 15); return b ? L.advise(b).g + (b.off || 0) : L.wgTarget(L.autoTarget(warm() ?? temp()), num(form.wg) || 0); };
+const goal0 = () => { const b = past().find(b => b.ratedAt && (b.recipe.type || 'loaf') === form.type && Math.abs((b.recipe.wg || 0) - wgOf(mixOf())) < 15); return b ? L.advise(b).g + (b.off || 0) : L.wgTarget(L.autoTarget(warm() ?? temp()), wgOf(mixOf())); };
 
 function save(r, quiet) { recs[r.id] = { ...r, upd: Date.now() }; LS.set('hj-recs', recs); if (!quiet) render(); later(); }
 function drop(id) { recs[id] = { id, del: true, upd: Date.now() }; LS.set('hj-recs', recs); photoDel(id); render(); later(); }
@@ -106,6 +112,7 @@ const chips = (a, opts, on) => `<div class="ch">${opts.map(([v, t]) => btn(a, t,
 const field = (k, t, x = '') => `<label>${t}<input id="f-${k}" data-f="${k}" inputmode="decimal" autocomplete="off" value="${esc(form[k])}" ${x}></label>`;
 const err = () => d.err ? `<p class="note" role="alert">${esc(d.err)}</p>` : '';
 const g = v => fi(v, v < 20 ? 1 : 0) + ' g';
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const hm = t => { const x = new Date(t); return String(x.getHours()).padStart(2, '0') + ':' + String(x.getMinutes()).padStart(2, '0'); };
 const hd = t => { const x = new Date(t); return x.getHours() + '.' + String(x.getMinutes()).padStart(2, '0'); };
 const mT = 'Anna kellonaika numeroina, esim. 800 tai 8.00.';
@@ -138,13 +145,13 @@ function vNyt(now) {
   const b = active();
   if (!b) {
     const f = curFeed(), j = f && !f.usedAt && now - f.fedAt < 24 * H && L.judgeStarter(f, now);
-    return hero({ h: 'Mitä leivotaan?', p: j ? `Juuren tilanne: ${j.h.toLowerCase()}${j.big ? ', ' + j.big : ''}.` : 'Kerro, milloin leivän pitää olla valmis, niin saat aikataulun ja ohjeet vaihe kerrallaan.', act: `<a class="b m" href="#aikataulu">Suunnittele leipä</a>` }, loafPic())
+    return hero({ h: 'Mitä leivotaan?', p: j ? `Juuren tilanne: ${j.h.toLowerCase()}${j.big ? ', ' + j.big : ''}.` : 'Kerro, milloin leivän pitää olla valmis, niin saat aikataulun ja ohjeet vaihe kerrallaan.', act: '<div class="row"><a class="b m" href="#reseptit">Valitse resepti</a><a class="b" href="#aikataulu">Aikataulu</a></div>' }, loafPic())
       + `<div class="band"><div class="in stack"><p class="s">${esc(conn())}</p></div></div>`;
   }
   const f = feedOf(b), ph = L.phase(b), am = L.amounts(b.recipe), fw = L.forward(b, now, f, pace()), T = b.t;
   const pre = `<div class="prog" role="img" aria-label="Vaihe ${pos(ph) + 1}/6">${PH.map((x, i) => `<i class="${i <= pos(ph) ? 'on' : ''}"></i>`).join('')}</div>`;
   const go = (a, t, strong = true) => btn(a, t, 'go ' + (strong ? 'm' : ''));
-  const dough = `<h2>Taikinaan</h2><ul><li class="li"><span>${am.wg ? 'Vehnäjauhoja' : 'Jauhoja'}</span><b>${g(am.white)}</b></li>${am.wg ? `<li class="li"><span>Täysjyväjauhoja${b.recipe.wgn ? ', ' + esc(b.recipe.wgn) : ''}</span><b>${g(am.wg)}</b></li>` : ''}<li class="li"><span>Vettä</span><b>${g(am.water)}</b></li><li class="li"><span>Juurta</span><b>${g(am.starter)}</b></li><li class="li"><span>Suolaa</span><b>${g(am.salt)}</b></li></ul>`;
+  const dough = `<h2>Taikinaan</h2>${b.recipe.name ? `<p>${esc(b.recipe.name)}</p>` : ''}${lines(am)}${recOf(b.recipe.rid)?.tip ? `<p class="note pre" style="margin-top:10px">${esc(recOf(b.recipe.rid).tip)}</p>` : ''}`;
   let o, pic, side = ''; const K = L.kind(b), rolls = K === L.KIND.rolls, one = rolls ? 'Sämpylät' : 'Leipä';
   if (ph === 'feed') {
     const w = b.plan.feed - now; o = { h: w > 5 * M ? 'Juuren ruokinta odottaa' : 'Ruoki juuri', big: w > 5 * M ? klo(b.plan.feed, now) : '', p: `Sekoita ${am.feed[0]} g juurta, ${am.feed[1]} g vettä ja ${am.feed[2]} g vehnäjauhoja.`, act: go('feed', 'Ruokin juuren') }; pic = starterPic();
@@ -203,25 +210,50 @@ const mode = () => form.starter === 'fed' || !form.starter ? (fresh() ? 'fed' : 
 const base = now => mode() === 'fed' ? Math.max(now, L.judgeStarter(fresh(), now).end) : now;
 const warm = () => { const t = num(form.warm); return t >= 10 && t <= 35 ? t : null; };
 const opts = () => ({ type: form.type, temp: warm() ?? temp(), target: num(form.target) || goal0(), st: num(form.st) || 20, ratio: +form.ratio, proof: form.fin, skipFeed: mode() !== 'feed', pace: pace() });
+// Jauhoseos lukuina, yhteensä enintään 100 %
+const mixOf = () => { let left = 100; return form.mix.map(x => { const p = Math.min(left, clamp(num(x.p) || 0, 0, 100)); left -= p; return { k: x.k, p }; }).filter(x => x.p && FLOURS[x.k]); };
+const edited = r => JSON.stringify([mixOf(), recipe().add, num(form.hyd), num(form.st), num(form.salt)]) !== JSON.stringify([r.mix, r.add, r.hyd, r.st, r.salt]);
+const ingr = a => [['vehnäjauhoja', a.white], ...a.parts.map(x => [x.n, x.v]), ['vettä', a.water], ['juurta', a.starter], ['suolaa', a.salt], ...a.add.map(x => [x.n, x.v])].filter(x => x[1] > 0);
 const local = t => { const x = new Date(t); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}T${hm(t)}`; };
-const recipe = () => ({ type: form.type, pieces: num(form.pieces) || 12, wg: clamp(num(form.wg) || 0, 0, 100), wgn: String(form.wgn || '').slice(0, 40), flour: num(form.flour) || 500, loaves: form.type === 'rolls' ? 1 : num(form.loaves) || 1, hyd: num(form.hyd) || 70, st: num(form.st) || 20, salt: num(form.salt) ?? 2, ratio: +form.ratio });
+const recipe = () => ({ type: form.type, pieces: num(form.pieces) || 12, mix: mixOf(), add: form.add.map(x => ({ n: x.n, p: clamp(num(x.p) || 0, 0, 100) })).filter(x => x.p), wg: wgOf(mixOf()), wgn: mixNames(mixOf()), ...(recOf(form.rid) && { rid: form.rid, name: recOf(form.rid).n }), flour: num(form.flour) || 500, loaves: form.type === 'rolls' ? 1 : num(form.loaves) || 1, hyd: num(form.hyd) || 70, st: num(form.st) || 20, salt: num(form.salt) ?? 2, ratio: +form.ratio });
 // Käyttäjän valitsema aika, tai paras ehdotus
 function pick(now) { const t = form.ready ? +new Date(form.ready) : NaN; return L.suggest(opts(), base(now), t > now ? t : undefined); }
 const readyAt = now => pick(now).t;
 const days = (now, t) => { const L = []; for (let i = 0; i < 8; i++) { const x = new Date(now); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() + i); L.push(+x); } if (t > L[7] + 12 * H) L.push(t); return L; };
 const dayName = (t, now) => { const x = new Date(t), n = Math.round((new Date(t).setHours(12, 0, 0, 0) - new Date(now).setHours(12, 0, 0, 0)) / (24 * H)); return (n === 0 ? 'Tänään' : n === 1 ? 'Huomenna' : ['Su', 'Ma', 'Ti', 'Ke', 'To', 'Pe', 'La'][x.getDay()]) + ' ' + x.getDate() + '.' + (x.getMonth() + 1) + '.'; };
 function vAika(now) {
-  const s = pick(now), { t, p } = s, o = { ...opts(), proof: s.proof }, alt = form.ready && L.suggest(opts(), base(now)), r = recipe(), a = L.amounts(r), b = active(), rolls = r.type === 'rolls', one = rolls ? 'Sämpylät' : 'Leipä';
+  const s = pick(now), { t, p } = s, o = { ...opts(), proof: s.proof }, alt = form.ready && L.suggest(opts(), base(now)), r = recipe(), a = L.amounts(r), b = active(), rolls = r.type === 'rolls', one = rolls ? 'Sämpylät' : 'Leipä', rx = recOf(form.rid), notes = mixNotes(r.mix);
   const bw = p.fridge != null, sleep = bw ? `Laita taikina astiassaan jääkaappiin ${klo(p.fridge, now)}, muotoile sämpylät ${klo(p.shape, now)} ja paista.` : o.proof === 'cold' ? `Muotoile ${klo(p.shape, now)} ja laita ${one.toLowerCase()} jääkaappiin ${dur(p.proofH * H)} ajaksi.` : `Taikina nousee ${new Date(p.shape).getDate() !== new Date(p.mix).getDate() ? 'yön yli ' : ''}astiassa. Muotoile ${klo(p.shape, now)}, kohota ja paista.`;
   const rows = [!o.skipFeed && ['Ruoki juuri', p.feed, `${a.feed[0]} g juurta, ${a.feed[1]} g vettä, ${a.feed[2]} g jauhoja`], ['Sekoita taikina', p.mix, 'juuren pitäisi olla huipulla'], [`Taikina nousee, ${dur((p.fridge ?? p.shape) - p.mix)}`, p.mix, `${warm() != null ? `${fi(o.temp)} asteessa` : 'keittiön lämmössä'}, kunnes kasvua on ${p.target} %`], ['Taittele nousun alussa 3 kertaa', p.mix + 30 * M, '30 minuutin välein'], bw && ['Taikina jääkaappiin', p.fridge, `kannellisessa astiassa, ${dur(p.proofH * H)}`], [rolls ? `Muotoile ${r.pieces} sämpylää` : 'Muotoile leipä', p.shape, bw ? `suoraan kylmästä taikinasta, kohota liinan alla ${dur(p.riseH * H)}` : o.proof === 'cold' ? `ja laita heti jääkaappiin, ${dur(p.proofH * H)}` : `ja kohota liinan alla, ${dur(p.proofH * H)}`], ['Uuni kuumenemaan', p.pre, `ensin anturi ja taikina pois uunista, ${rolls ? '225 °C, tyhjä pelti alatasolle' : '240 °C pata sisällä'}`], [one + ' uuniin', p.oven, rolls ? '15–18 min, alussa höyryä' : '25 min kannella, 20 min ilman'], ['Ota uunista', p.out, rolls ? 'jäähdytä pyyhkeen alla 45 min' : 'jäähdytä 2 tuntia'], ['Valmis syötäväksi', p.cut, '']].filter(Boolean);
   return `<div class="band hero"><div class="in one"><h1>${rolls ? 'Sämpylät valmiit' : 'Leipä valmis'} ${klo(t, now)}</h1><p>${p.feasible ? `${o.skipFeed ? 'Sekoita taikina' : 'Ruoki juuri'} ${klo(p.start, now)}. ${sleep}${p.nights ? ` Yöaikaan osuu: ${p.late.map(([n, x]) => `${n} ${klo(x, now)}`).join(', ')}.` : ''}` : `Tähän ei enää ehdi. Aikaisin mahdollinen aika on ${klo(p.earliest, now)}.`}</p>${!p.feasible ? btn('earliest', 'Käytä aikaisinta', 'm', `data-v="${p.earliest}"`) : alt && alt.t !== t && alt.c + 2 < s.c ? btn('earliest', `Parempi aika: ${klo(alt.t, now)}`, 'm', `data-v="${alt.t}"`) : ''}
-<div class="gr"><div><b>${g(a.white)}</b>${a.wg ? 'vehnäjauhoja' : 'jauhoja'}</div>${a.wg ? `<div><b>${g(a.wg)}</b>täysjyvää${r.wgn ? ', ' + esc(r.wgn) : ''}</div>` : ''}<div><b>${g(a.water)}</b>vettä</div><div><b>${g(a.starter)}</b>juurta</div><div><b>${g(a.salt)}</b>suolaa</div></div></div></div>
-<div class="band"><div class="in two"><div class="stack"><div><p class="t">Mitä leivot?</p>${chips('type', [['loaf', 'Leipä'], ['rolls', 'Sämpylät']], v => form.type === v)}</div><div class="f"><label>Valmis, päivä<select id="f-rday" data-r="day">${days(now, t).map(x => `<option value="${local(x).slice(0, 10)}" ${local(x).slice(0, 10) === local(t).slice(0, 10) ? 'selected' : ''}>${dayName(x, now)}</option>`).join('')}</select></label><label>Kellonaika<input id="f-rtime" data-r="time" inputmode="numeric" autocomplete="off" value="${hd(t)}"></label></div>
+<div class="gr">${ingr(a).map(([n, v]) => `<div><b>${g(v)}</b>${esc(n)}</div>`).join('')}</div></div></div>
+<div class="band"><div class="in two"><div class="stack"><div><p class="t">Resepti</p>${rx ? `<p><b>${esc(rx.n)}</b>${edited(rx) ? ', muokattu' : ''}</p>${rx.tip ? `<p class="pre">${esc(rx.tip)}</p>` : ''}` : '<p>Et ole valinnut reseptiä. Voit valita valmiin tai säätää taikinan itse alempana.</p>'}<a class="b" href="#reseptit">${rx ? 'Vaihda resepti' : 'Valitse resepti'}</a></div><div><p class="t">Mitä leivot?</p>${chips('type', [['loaf', 'Leipä'], ['rolls', 'Sämpylät']], v => form.type === v)}</div><div class="f"><label>Valmis, päivä<select id="f-rday" data-r="day">${days(now, t).map(x => `<option value="${local(x).slice(0, 10)}" ${local(x).slice(0, 10) === local(t).slice(0, 10) ? 'selected' : ''}>${dayName(x, now)}</option>`).join('')}</select></label><label>Kellonaika<input id="f-rtime" data-r="time" inputmode="numeric" autocomplete="off" value="${hd(t)}"></label></div>
 <div><p class="t">Jääkaappi</p>${chips('proof', [['auto', 'Appi valitsee'], ['cold', rolls ? 'Taikina yöksi jääkaappiin' : 'Leipä yöksi jääkaappiin'], ['room', 'Kaikki huoneenlämmössä']], v => form.fin === v)}</div><div><p class="t">Juuri</p>${chips('skip', [['feed', 'Ruokitaan ensin'], ...(fresh() ? [['fed', `Ruokittu ${klo(fresh().fedAt, now)}`]] : []), ['ready', 'On jo huipulla']], v => mode() === v)}</div>${o.skipFeed ? '' : `<div><p class="t">Juuri : vesi : jauho</p>${chips('ratio', [[1, '1 : 1 : 1'], [2, '1 : 2 : 2'], [5, '1 : 5 : 5']], v => +form.ratio === v)}</div>`}
 <div class="f">${live == null ? field('temp', 'Keittiön lämpötila, °C', 'placeholder="21"') : `<label>Keittiön lämpötila<input value="${fi(live)} °C, anturista" disabled></label>`}${field('target', 'Nousutavoite, %', `placeholder="${goal0()}"`)}${field('warm', 'Muu nousupaikka, °C', 'placeholder="esim. 25"')}</div><p class="s">Täytä muu nousupaikka, jos taikina nousee muualla kuin keittiön pöydällä, esimerkiksi uunissa valo päällä.</p>
-<h2>Taikina</h2><div class="f">${field('flour', rolls ? 'Jauhoja yhteensä, g' : 'Jauhoja leipää kohti, g')}${rolls ? field('pieces', 'Sämpylöitä, kpl') : `<div><p class="t" style="margin-bottom:5px">Leipiä</p>${chips('loaves', [[1, '1'], [2, '2'], [3, '3'], [4, '4']], v => +form.loaves === v)}</div>`}${field('wg', 'Täysjyvää, % jauhoista')}<label>Täysjyvän laji<input id="f-wgn" data-f="wgn" maxlength="40" autocomplete="off" value="${esc(form.wgn)}"></label>${field('hyd', 'Vettä, % jauhoista')}${field('st', 'Juurta, % jauhoista')}${field('salt', 'Suolaa, % jauhoista')}</div>
-<p class="s">Taikinaa tulee ${g(a.total)}, eli ${rolls ? `${g(a.total / r.pieces)} sämpylää kohti` : `${g(a.total / r.loaves)} leipää kohti`}. Juuren vesi ja jauhot mukaan lukien vettä on ${fi(a.real, 0)} %.${a.real > 76 ? ' Se on aloittelijalle melko löysä taikina.' : ''}${r.wg > 25 && /ohra|kaura/i.test(r.wgn) ? ' Ohrassa ja kaurassa on heikko sitko, joten yli 25 prosentin osuus tekee helposti tiiviin leivän.' : ''}</p></div>
+<h2>Taikina</h2><div class="f">${field('flour', rolls ? 'Jauhoja yhteensä, g' : 'Jauhoja leipää kohti, g')}${rolls ? field('pieces', 'Sämpylöitä, kpl') : `<div><p class="t" style="margin-bottom:5px">Leipiä</p>${chips('loaves', [[1, '1'], [2, '2'], [3, '3'], [4, '4']], v => +form.loaves === v)}</div>`}${field('hyd', 'Vettä, % jauhoista')}${field('st', 'Juurta, % jauhoista')}${field('salt', 'Suolaa, % jauhoista')}</div>
+<div><p class="t">Muut jauhot, % jauhoista</p>${form.mix.map((x, i) => `<div class="mr"><select id="m-k${i}" data-m="${i}" data-mk="k" aria-label="Jauho ${i + 1}">${Object.entries(FLOURS).map(([k, v]) => `<option value="${k}" ${k === x.k ? 'selected' : ''}>${cap(v.n)}</option>`).join('')}</select><input id="m-p${i}" data-m="${i}" data-mk="p" inputmode="decimal" autocomplete="off" aria-label="Osuus prosentteina" value="${esc(x.p)}">${btn('mixdel', '×', '', `data-i="${i}" aria-label="Poista jauho"`)}</div>`).join('')}<p class="s">Loput ${fi(100 - r.mix.reduce((s, x) => s + x.p, 0))} % on vehnäjauhoa.</p>${notes.map(x => `<p class="note" style="margin-bottom:10px">${esc(x)}</p>`).join('')}${form.mix.length < 4 ? btn('mixadd', 'Lisää jauho') : ''}</div>
+${form.add.length ? `<div><p class="t">Lisät, % jauhoista</p>${form.add.map((x, i) => `<div class="mr"><label for="a-p${i}">${esc(cap(x.n))}</label><input id="a-p${i}" data-ad="${i}" inputmode="decimal" autocomplete="off" value="${esc(x.p)}">${btn('adddel', '×', '', `data-i="${i}" aria-label="Poista ${esc(x.n)}"`)}</div>`).join('')}</div>` : ''}
+<p class="s">Taikinaa tulee ${g(a.total)}, eli ${rolls ? `${g(a.total / r.pieces)} sämpylää kohti` : `${g(a.total / r.loaves)} leipää kohti`}. Juuren vesi ja jauhot mukaan lukien vettä on ${fi(a.real, 0)} %.${a.real > 76 + r.wg * .1 ? ' Se on aloittelijalle melko löysä taikina.' : ''}</p></div>
 <div><h2>Vaiheet</h2><ul class="tl">${rows.map(([n, at, x]) => `<li><div class="li"><span>${n}</span><span>${klo(at, now)}</span></div>${x ? `<span class="s">${x}</span>` : ''}</li>`).join('')}</ul><p class="s">Arvio perustuu ${fi(o.temp)} asteeseen${o.pace !== 1 ? ' ja aiempien taikinoidesi tahtiin' : ''}. Jos jokin vaihe venyy, loput siirtyvät.</p>${b ? '<p class="note">Yksi leipä on jo työn alla. Arvioi tai hylkää se ensin Nyt-välilehdellä.</p>' : btn('start', 'Aloita leivonta', 'm', p.feasible ? '' : 'disabled')}</div></div></div>`;
+}
+
+/* ---------- Reseptit ---------- */
+const lines = a => `<ul>${ingr(a).map(([n, v]) => `<li class="li"><span>${esc(cap(n))}</span><b>${g(v)}</b></li>`).join('')}</ul>`;
+const TONE = ['var(--bar)', '#b5652a', '#6d3212', '#9a8a5c'];
+const blank = () => ({ id: '', n: '', type: 'loaf', count: '1', white: '', mix: [], water: '', starter: '', salt: '', add: [], note: '' });
+function ownForm() {
+  const r = d.nr, rolls = r.type === 'rolls', f = (k, t, x = 'inputmode="decimal"') => `<label>${t}<input id="n-${k}" data-n="${k}" ${x} autocomplete="off" value="${esc(r[k])}"></label>`, row = (L, i, a, b) => `<div class="mr">${a}<input id="n-${L}p${i}" data-nl="${L}" data-m2="${i}" data-mk="p" inputmode="decimal" autocomplete="off" aria-label="Määrä grammoina" placeholder="g" value="${esc(r[L][i].p)}">${btn('nrdel', '×', '', `data-l="${L}" data-i="${i}" aria-label="Poista rivi"`)}</div>`;
+  return `<div class="stack" id="ownbox" style="margin-bottom:36px"><h2>${r.id ? 'Muokkaa reseptiä' : 'Oma resepti'}</h2>${f('n', 'Nimi', 'maxlength="60"')}${chips('nrtype', [['loaf', 'Leipä'], ['rolls', 'Sämpylät']], v => r.type === v)}<p class="s">Kirjoita koko taikinan määrät grammoina, niin kuin ne ohjeessa ovat.</p><div class="f">${f('count', rolls ? 'Sämpylöitä, kpl' : 'Leipiä, kpl')}${f('white', 'Vehnäjauhoja, g')}${f('water', 'Vettä, g')}${f('starter', 'Juurta, g')}${f('salt', 'Suolaa, g')}</div>
+<div><p class="t">Muut jauhot, g</p>${r.mix.map((x, i) => row('mix', i, `<select id="n-mk${i}" data-nl="mix" data-m2="${i}" data-mk="k" aria-label="Jauho ${i + 1}">${Object.entries(FLOURS).map(([k, v]) => `<option value="${k}" ${k === x.k ? 'selected' : ''}>${cap(v.n)}</option>`).join('')}</select>`)).join('')}${r.mix.length < 4 ? btn('nradd', 'Lisää jauho', '', 'data-l="mix"') : ''}</div>
+<div><p class="t">Muut ainekset, g</p>${r.add.map((x, i) => row('add', i, `<input id="n-an${i}" data-nl="add" data-m2="${i}" data-mk="n" maxlength="40" autocomplete="off" aria-label="Aines ${i + 1}" placeholder="esim. hunajaa" style="text-align:left" value="${esc(x.n)}">`)).join('')}${r.add.length < 8 ? btn('nradd', 'Lisää aines', '', 'data-l="add"') : ''}</div>
+<label>Ohje ja muistiinpanot<textarea id="n-note" data-n="note" maxlength="3000" rows="5" placeholder="Esim. kirjan sivunumero ja tärkeimmät vaiheet">${esc(r.note)}</textarea></label>${err()}<div class="row">${btn('nrsave', 'Tallenna resepti', 'm')}${btn('nrcancel', 'Peru', 'l')}</div></div>`;
+}
+function vResep() {
+  const mine = own().map(r => ({ ...r, mine: true, tip: r.note, d: '' })), L1 = [...mine, ...RECIPES].filter(r => d.rf === 'all' || (d.rf === 'own' ? r.mine : r.type === d.rf));
+  const blend = r => { const w = Math.round(100 - r.mix.reduce((s, x) => s + x.p, 0)), P = [['vehnä', w, 'var(--dough)'], ...r.mix.map((x, i) => [FLOURS[x.k]?.n || 'muu jauho', Math.round(x.p), TONE[i]])]; return `<div class="mix" aria-hidden="true">${P.map(p => `<i style="width:${p[1]}%;background:${p[2]}"></i>`).join('')}</div><p class="s lg">${P.map(p => `<span><i style="background:${p[2]}"></i>${cap(p[0])} ${p[1]} %</span>`).join('')}</p>`; };
+  return `<div class="band hero"><div class="in one"><h1>Reseptit</h1><p>Valitse resepti, niin appi täyttää jauhot, veden ja nousutavoitteen puolestasi. Aloita helposta ja muuta yhtä asiaa kerrallaan.</p></div></div>
+<div class="band"><div class="in two"><div>${d.nr ? ownForm() : `<div style="margin-bottom:18px">${btn('nrnew', 'Lisää oma resepti')}</div>`}${chips('rf', [['all', 'Kaikki'], ['loaf', 'Leivät'], ['rolls', 'Sämpylät'], ...(mine.length ? [['own', 'Omat']] : [])], v => d.rf === v)}<ul class="rs">${L1.map(r => { const on = d.ro === r.id, a = L.amounts({ ...r, flour: r.flour || 500, loaves: r.mine && r.type === 'loaf' ? r.count : 1, ratio: 1 }); return `<li><div class="li"><h3>${esc(r.n)}</h3><span class="s">${r.mine ? 'Oma' : LEVEL[r.lvl]}</span></div>${r.d ? `<p>${r.d}</p>` : ''}${blend(r)}${on ? `<p class="t">${g(a.flour)} jauhoja, ${r.type === 'rolls' ? (r.count || 12) + ' sämpylää' : r.count > 1 ? r.count + ' leipää' : '1 leipä'}</p>${lines(a)}${r.tip ? `<p class="note pre" style="margin:10px 0">${esc(r.tip)}</p>` : ''}` : ''}<div class="row">${btn('pickr', form.rid === r.id ? 'Valittu, avaa aikataulu' : 'Valitse', on ? 'm' : '', `data-v="${r.id}" aria-label="Valitse ${esc(r.n)}"`)}${btn('openr', on ? 'Piilota ainekset' : 'Näytä ainekset', 'l', `data-v="${r.id}" aria-expanded="${on}"`)}${r.mine && on ? btn('nredit', 'Muokkaa', 'l', `data-v="${r.id}"`) + btn('nrdrop', 'Poista', 'l', `data-v="${r.id}"`) : ''}</div></li>`; }).join('')}</ul><p class="s">Apin valmiit reseptit ovat lähtökohtia, eikä niitä ole koeleivottu. Jauhot imevät vettä eri tavalla, joten jätä vedestä ensin noin 20 g sivuun ja lisää se, jos taikina tuntuu kuivalta.</p></div>
+<div><h2>Jauho-opas</h2><p>Vehnä kantaa rakenteen, muut jauhot tuovat makua. Osuudet ovat prosentteja kaikista jauhoista.</p><dl>${Object.values(FLOURS).filter(f => f.p).map(f => `<dt>${cap(f.n)}</dt><dd><b>Aloita ${f.from} %, enintään ${f.max} %.</b> ${f.p}</dd>`).join('')}</dl><p>Ruista, ohraa ja kauraa kannattaa käyttää yhteensä enintään 25 %, koska niiden sitko on heikko.</p></div></div></div>`;
 }
 
 /* ---------- Päiväkirja ---------- */
@@ -234,7 +266,7 @@ function vKirja() {
   const dg = d.sym.length ? L.diagnose(d.sym, last && d.sym.some(s => s === last.crumb || s === last.crust) ? last : null).list.slice(0, 4) : [];
   const box = good.length ? `<div><div class="big">${Math.min(...good) === Math.max(...good) ? good[0] : Math.min(...good) + '–' + Math.max(...good)} %</div><p>${good.length === 1 ? 'Tällä nousulla sisus on onnistunut.' : `Tällä nousulla sisus on onnistunut ${good.length} kertaa.`}</p></div>` : A ? `<div><div class="big">${A.g} %</div><p>Nousutavoite seuraavaan taikinaan.</p></div>` : '';
   return hero({ h: A ? esc(A.h) : 'Yksi muutos kerrallaan', p: A ? esc([A.why, A.p].filter(Boolean).join(' ')) : 'Kun arvioit ensimmäisen leivän, saat tähän ehdotuksen seuraavaan.' }, box)
-    + `<div class="band"><div class="in two"><div>${rb ? rateForm(rb) : ''}<h2 ${rb ? 'style="margin-top:32px"' : ''}>Leivät</h2>${P.length ? `<ul>${P.map((b, i) => { const p = L.finalRise(b), c = b.core?.at(-1)?.c, ch = L.changes(b, P[i + 1]), pr = P[i + 1]; return `<li><div class="li"><b>${L.kind(b).n} ${pvm(b.t.out)}</b><span>${b.score ? `Arvosana ${b.score}/5${pr?.score ? (b.score > pr.score ? ', parani' : b.score < pr.score ? ', huononi' : ', ennallaan') : ''}` : 'Odottaa arviota'}</span></div>${b.photo ? `<img class="ph" data-ph="${b.id}" alt="Leipä ${pvm(b.t.out)}" hidden>` : ''}${p == null ? '' : `<div class="bar" role="img" aria-label="Nousu ${p} %, tavoite ${b.target} %"><i style="width:${clamp(p, 0, 120) / 1.2}%"></i><b style="left:${clamp(b.target, 0, 119) / 1.2}%"></b></div>`}<p class="s">${[p != null ? `Nousu ${p} % / ${b.target} %` : 'Nousua ei mitattu', b.t.mix && b.t.shape && 'nousu ' + dur((b.t.fridge || b.t.shape) - b.t.mix), b.t.fridge && b.t.shape && 'jääkaapissa ' + dur(b.t.shape - b.t.fridge), fi(b.tempAvg ?? b.temp) + ' °C', `vettä ${fi(b.recipe.hyd)} %`, b.recipe.wg > 0 && `täysjyvää ${fi(b.recipe.wg)} %${b.recipe.wgn ? ' (' + b.recipe.wgn + ')' : ''}`, c != null && `sisälämpö ${fi(c)} °C`].filter(Boolean).map(esc).join(', ')}</p>${b.ratedAt ? `<p>Sisus: ${(L.CRUMB[b.crumb] || '–').toLowerCase()}. Kuori: ${(L.CRUST[b.crust] || '–').toLowerCase()}.</p>` : ''}${ch.length ? `<p><b>Muuttui edellisestä:</b> ${esc(ch.join(', '))}</p>` : ''}${b.note ? `<p>${esc(b.note)}</p>` : ''}<div class="row">${btn('rate', b.ratedAt ? 'Muokkaa' : 'Arvioi', 'l', `data-id="${b.id}"`)}${btn('dropbake', 'Poista', 'l', `data-id="${b.id}"`)}</div></li>`; }).join('')}</ul>` : '<p>Leivät ilmestyvät tähän, kun otat ensimmäisen uunista.</p>'}</div>
+    + `<div class="band"><div class="in two"><div>${rb ? rateForm(rb) : ''}<h2 ${rb ? 'style="margin-top:32px"' : ''}>Leivät</h2>${P.length ? `<ul>${P.map((b, i) => { const p = L.finalRise(b), c = b.core?.at(-1)?.c, ch = L.changes(b, P[i + 1]), pr = P[i + 1]; return `<li><div class="li"><b>${esc(b.recipe.name || L.kind(b).n)} ${pvm(b.t.out)}</b><span>${b.score ? `Arvosana ${b.score}/5${pr?.score ? (b.score > pr.score ? ', parani' : b.score < pr.score ? ', huononi' : ', ennallaan') : ''}` : 'Odottaa arviota'}</span></div>${b.photo ? `<img class="ph" data-ph="${b.id}" alt="Leipä ${pvm(b.t.out)}" hidden>` : ''}${p == null ? '' : `<div class="bar" role="img" aria-label="Nousu ${p} %, tavoite ${b.target} %"><i style="width:${clamp(p, 0, 120) / 1.2}%"></i><b style="left:${clamp(b.target, 0, 119) / 1.2}%"></b></div>`}<p class="s">${[p != null ? `Nousu ${p} % / ${b.target} %` : 'Nousua ei mitattu', b.t.mix && b.t.shape && 'nousu ' + dur((b.t.fridge || b.t.shape) - b.t.mix), b.t.fridge && b.t.shape && 'jääkaapissa ' + dur(b.t.shape - b.t.fridge), fi(b.tempAvg ?? b.temp) + ' °C', `vettä ${fi(b.recipe.hyd)} %`, L.mixText(b.recipe), c != null && `sisälämpö ${fi(c)} °C`].filter(Boolean).map(esc).join(', ')}</p>${b.ratedAt ? `<p>Sisus: ${(L.CRUMB[b.crumb] || '–').toLowerCase()}. Kuori: ${(L.CRUST[b.crust] || '–').toLowerCase()}.</p>` : ''}${ch.length ? `<p><b>Muuttui edellisestä:</b> ${esc(ch.join(', '))}</p>` : ''}${b.note ? `<p>${esc(b.note)}</p>` : ''}<div class="row">${btn('rate', b.ratedAt ? 'Muokkaa' : 'Arvioi', 'l', `data-id="${b.id}"`)}${btn('dropbake', 'Poista', 'l', `data-id="${b.id}"`)}</div></li>`; }).join('')}</ul>` : '<p>Leivät ilmestyvät tähän, kun otat ensimmäisen uunista.</p>'}</div>
 <div><h2>Mikä meni vikaan?</h2><p>Valitse kaikki, mikä sopii.</p>${chips('sym', [...Object.entries(L.CRUMB), ...Object.entries(L.CRUST), ...Object.entries(L.EXTRA)].filter(([k]) => k !== 'good').map(([k, v]) => [k, { hard: 'Kova kuori', soft: 'Pehmeä kuori', pale: 'Vaalea kuori' }[k] || v]), v => d.sym.includes(v))}${dg.length ? `<p class="note" style="margin-top:16px"><b>Muuta ensi kerralla tämä: ${esc(dg[0].h.charAt(0).toLowerCase() + dg[0].h.slice(1))}.</b> ${esc(dg[0].p)}</p><h3 style="margin-top:18px">Todennäköisimmät syyt</h3><dl>${dg.map(x => `<dt>${esc(x.cause)}</dt><dd>${esc(x.why || x.p)}</dd>`).join('')}</dl>` : ''}</div></div></div>`;
 }
 
@@ -251,7 +283,7 @@ function vAset() {
 }
 
 /* ---------- Piirto ---------- */
-const V = { nyt: vNyt, juuri: vJuuri, aikataulu: vAika, paivakirja: vKirja, asetukset: vAset };
+const V = { nyt: vNyt, juuri: vJuuri, aikataulu: vAika, reseptit: vResep, paivakirja: vKirja, asetukset: vAset };
 const view = () => { const h = location.hash.slice(1); return h in V ? h : 'nyt'; };
 let last = '';
 function render(force) {
@@ -259,7 +291,7 @@ function render(force) {
   if (force !== true && a && app.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'file') return;
   const s = V[v](Date.now());
   if (s !== last) { const id = a?.id; app.innerHTML = last = s; if (id && app.querySelector('#' + CSS.escape(id))) app.querySelector('#' + CSS.escape(id)).focus(); }
-  for (const x of document.querySelectorAll('nav a')) x.hash.slice(1) === v ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current');
+  for (const x of document.querySelectorAll('nav a')) x.hash.slice(1) === (v === 'reseptit' ? 'aikataulu' : v) ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current');
   for (const i of app.querySelectorAll('[data-ph]')) photoUrl(i.dataset.ph).then(u => { if (u) { if (i.src !== u) i.src = u; i.hidden = false; } else i.hidden = true; });
   wake();
 }
@@ -306,6 +338,23 @@ const A = {
   jundo(e) { const f = recs[e.dataset.id]; save({ ...f, checks: f.checks.slice(0, -1) }); },
   // Aikataulu
   type(e) { f1('type', e.dataset.v); },
+  rf(e) { d.rf = e.dataset.v; render(true); }, openr(e) { d.ro = d.ro === e.dataset.v ? '' : e.dataset.v; render(true); },
+  pickr(e) { const r = recOf(e.dataset.v); if (!r) return; if (form.rid !== r.id) { Object.assign(form, { rid: r.id, type: r.type, mix: structuredClone(r.mix), add: structuredClone(r.add), hyd: r.hyd, st: r.st, salt: r.salt, target: '', flour: r.flour || 500, ...(r.type === 'rolls' ? { pieces: r.count || 12 } : { loaves: r.count || 1 }) }); LS.set('hj-form', form); } nav('aikataulu'); },
+  // Omat reseptit
+  nrnew() { d.nr = blank(); d.err = ''; draft(); render(true); }, nrcancel() { d.nr = null; d.err = ''; draft(); render(true); },
+  nrtype(e) { const r = d.nr, v = e.dataset.v; if (r.type !== v) { r.type = v; r.count = v === 'rolls' ? '12' : '1'; } draft(); render(true); },
+  nradd(e) { const l = e.dataset.l; d.nr[l].push(l === 'mix' ? { k: Object.keys(FLOURS).find(k => !d.nr.mix.some(x => x.k === k)), p: '' } : { n: '', p: '' }); draft(); render(true); },
+  nrdel(e) { d.nr[e.dataset.l].splice(+e.dataset.i, 1); draft(); render(true); },
+  nredit(e) { const r = recs[e.dataset.v]; if (!r) return; d.nr = { ...blank(), ...structuredClone(r.grams), id: r.id }; d.err = ''; draft(); render(true); $('#ownbox').scrollIntoView(); },
+  nrdrop(e) { twice(e, () => { drop(e.dataset.v); render(true); }); },
+  nrsave() {
+    const r = d.nr, z = v => num(v) ?? 0, G = { n: r.n.trim(), type: r.type, count: Math.round(z(r.count)), white: z(r.white), water: z(r.water), starter: z(r.starter), salt: z(r.salt), mix: r.mix.map(x => ({ k: x.k, p: z(x.p) })).filter(x => x.p > 0), add: r.add.map(x => ({ n: x.n.trim(), p: z(x.p) })).filter(x => x.p > 0 && x.n), note: r.note.trim() }, o = fromGrams(G);
+    d.err = !G.n ? 'Anna reseptille nimi.' : G.count < 1 || G.count > 60 ? 'Tarkista kappalemäärä.' : !o || o.flour < 50 ? 'Anna jauhojen määrä grammoina.' : G.water <= 0 ? 'Anna veden määrä grammoina.' : G.starter <= 0 ? 'Anna juuren määrä grammoina.' : [G.white, G.salt].some(v => v < 0) || o.hyd > 150 || o.st > 150 || o.salt > 10 ? 'Jokin määrä näyttää väärältä. Tarkista vesi, juuri ja suola.' : '';
+    if (d.err) return render(true);
+    const id = r.id || newId(); d.nr = null; draft(); d.ro = id; if (form.rid === id) { form.rid = ''; LS.set('hj-form', form); } save({ id, kind: 'recipe', ...o }); d.rf = 'all'; render(true); $('.rs').scrollIntoView({ block: 'start' });
+  },
+  mixadd() { const k = Object.keys(FLOURS).find(k => !form.mix.some(x => x.k === k)); f1('mix', [...form.mix, { k, p: 10 }]); },
+  mixdel(e) { f1('mix', form.mix.filter((_, i) => i !== +e.dataset.i)); }, adddel(e) { f1('add', form.add.filter((_, i) => i !== +e.dataset.i)); },
   proof(e) { f1('fin', e.dataset.v); },
   bproof(e) { const b = active(), v = e.dataset.v; if (v === b.proof) return; const full = b.target + (b.off || 0), tg = L.inBowl(b.recipe.type, v) ? L.bowlTarget(full) : full; save({ ...b, proof: v, target: tg, off: full - tg }); render(true); }, skip(e) { f1('starter', e.dataset.v); }, ratio(e) { f1('ratio', +e.dataset.v); }, loaves(e) { f1('loaves', +e.dataset.v); },
   // Päiväkirja
@@ -328,26 +377,27 @@ const A = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'hapanjuuri', recs, photos })], { type: 'application/json' })); a.download = 'hapanjuuri-' + local(Date.now()).slice(0, 10) + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
   },
 };
+const draft = () => LS.set('hj-draft', d.nr);
 function f1(k, v) { form[k] = v; LS.set('hj-form', form); render(true); }
 // Vain tunnettu muoto hyväksytään kopiosta
-const okRec = r => r && typeof r.id === 'string' && /^[a-z0-9]+$/.test(r.id) && typeof r.upd === 'number' && (r.del || (r.kind === 'feed' && typeof r.fedAt === 'number' && Array.isArray(r.checks)) || (r.kind === 'bake' && r.t && Array.isArray(r.t.fold) && r.recipe && Array.isArray(r.readings)));
+const okRec = r => r && typeof r.id === 'string' && /^[a-z0-9]+$/.test(r.id) && typeof r.upd === 'number' && (r.del || (r.kind === 'feed' && typeof r.fedAt === 'number' && Array.isArray(r.checks)) || (r.kind === 'recipe' && typeof r.n === 'string' && Array.isArray(r.mix) && Array.isArray(r.add) && r.flour > 0 && r.grams && ['loaf', 'rolls'].includes(r.type)) || (r.kind === 'bake' && r.t && Array.isArray(r.t.fold) && r.recipe && Array.isArray(r.readings)));
 const clean = o => Object.fromEntries(Object.entries(o || {}).filter(([i, r]) => okRec(r) && r.id === i));
 async function restore(file) {
   try {
     const j = JSON.parse(await file.text()); if (j.app !== 'hapanjuuri') throw 0;
     recs = L.merge(recs, clean(j.recs)).recs; LS.set('hj-recs', recs);
     for (const [i, u] of Object.entries(j.photos || {})) if (recs[i] && !recs[i].del && /^data:image\/jpeg;base64,/.test(u)) await photoPut(i, new Blob([Uint8Array.from(atob(u.split(',')[1]), c => c.charCodeAt(0))], { type: 'image/jpeg' }));
-    later(); render(true); toast('Varmuuskopio palautettu.');
+    later(); render(true); toast('Tiedot on tuotu.');
   } catch { toast('Tiedosto ei ole tämän apin varmuuskopio.'); }
 }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) A[b.dataset.a]?.(b); });
-document.addEventListener('input', e => { const x = e.target.dataset; if (x.d) d[x.d] = e.target.value; if (x.f) { form[x.f] = e.target.value; LS.set('hj-form', form); } if ('note' in x && d.rate) d.rate.note = e.target.value; });
+document.addEventListener('input', e => { const x = e.target.dataset; if (x.d) d[x.d] = e.target.value; if (x.f) { form[x.f] = e.target.value; LS.set('hj-form', form); } if (x.m && form.mix[x.m]) { form.mix[x.m][x.mk] = e.target.value; LS.set('hj-form', form); } if (d.nr && x.n) { d.nr[x.n] = e.target.value; draft(); } if (d.nr && x.nl) { d.nr[x.nl][x.m2][x.mk] = e.target.value; draft(); } if (x.ad && form.add[x.ad]) { form.add[x.ad].p = e.target.value; LS.set('hj-form', form); } if ('note' in x && d.rate) d.rate.note = e.target.value; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
 document.addEventListener('change', async e => {
   const el = e.target, x = el.dataset;
   if (x.set) { set[x.set] = el.type === 'checkbox' ? el.checked : el.value; synced = ''; saveSet(); if (x.set === 'sensor') await watch().catch(() => {}); el.blur(); return render(true); }
-  if (x.f) return render(true);
+  if (x.f || x.m || x.ad) return render(true);
   if (x.r) { const q = L.hhmm($('#f-rtime').value); if (!q) { toast(mT); $('#f-rtime').value = hd(readyAt(Date.now())); return; } form.ready = `${$('#f-rday').value}T${String(q[0]).padStart(2, '0')}:${String(q[1]).padStart(2, '0')}`; LS.set('hj-form', form); if (+new Date(form.ready) <= Date.now()) toast('Valitsemasi aika on jo mennyt, joten ehdotan seuraavaa sopivaa.'); return render(true); }
   if (x.t) { // Toteutuneen ajan korjaus: lähin mennyt hetki alkuperäisen ympärillä
     const b = structuredClone(active()), m = x.t.match(/^fold(\d)$/), old = m ? b.t.fold[m[1]] : b.t[x.t], q = L.hhmm(el.value); if (!q) { toast(mT); el.value = hd(old); return; } const [h, mi] = q;

@@ -5,6 +5,7 @@ Puhelimeen asennettava appi hapanjuurileivän leipomiseen: https://jiippari.gith
 - **Nyt**: yksi vaihe kerrallaan isolla tekstillä. Nousu arvioidaan mitatusta korkeudesta.
 - **Juuri**: tuplaantumisen seuranta ja ruokintamuistutus
 - **Aikataulu**: laskee vaiheet taaksepäin valmistumisajasta ja ainesten määrät grammoina
+- **Reseptit** (Aikataulu-välilehdeltä): valmiit taikinat ja opas eri jauhojen osuuksiin
 - **Päiväkirja**: kuvat, arviot, muutokset edelliseen leipään ja vianetsintä
 
 Asennus Androidissa: avaa osoite Chromessa ja paina Asenna Hapanjuuri, tai valikosta ⋮ Lisää aloitusnäytölle.
@@ -22,5 +23,5 @@ HA:n osoite ja kirjautuminen tallentuvat vain laitteen selaimeen, eivät tähän
 
 ## Kehitys
 
-Ei käännösvaihetta. `logic.js` sisältää laskennan, `ha.js` HA-yhteyden ja `app.js` käyttöliittymän.
+Ei käännösvaihetta. `logic.js` sisältää laskennan, `recipes.js` reseptit ja jauhojen ohjearvot, `ha.js` HA-yhteyden ja `app.js` käyttöliittymän.
 Testit: `node test.mjs`
