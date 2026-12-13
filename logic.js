@@ -208,6 +208,9 @@ export function alarms(b, feed, now, pc, every, last = feed) {
   return A.sort((a, b) => a.at - b.at);
 }
 
+// Kaksi seuraavaa hälytystä aiheineen, loput lukumääränä
+export const alarmText = (w, now = Date.now()) => w.slice(0, 2).map((a, i) => `${i ? 'Sen jälkeen' : 'Seuraava hälytys'} ${klo(a.at, now)}: ${a.msg}.`).join(' ') + (w.length > 2 ? ` Lisäksi ${w.length - 2} ${w.length === 3 ? 'muu' : 'muuta'}.` : '');
+
 /* ---------- Vianetsintä ---------- */
 export const CRUMB = { good: 'Hyvä', gummy: 'Taikinainen', dense: 'Tiivis', tunnel: 'Isoja onkaloita, muuten tiivis', flat: 'Litteä, levisi' };
 export const CRUST = { good: 'Hyvä', hard: 'Liian kova', soft: 'Pehmeä', pale: 'Vaalea' };

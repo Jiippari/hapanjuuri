@@ -78,7 +78,7 @@ const wanted = () => { const b = active(); return L.alarms(b, feedOf(b) || curFe
 async function syncAlarms() {
   if (ha.status !== 'on' || !set.list) return;
   const w = wanted(), sig = set.list + JSON.stringify(w); if (sig === synced) return;
-  const n = await ha.syncAlarms(set.list, w); synced = sig; alarmInfo = n ? `${n === 1 ? '1 hälytys' : n + ' hälytystä'} ajastettu, seuraava ${klo(w[0].at)}.` : 'Ei odottavia hälytyksiä.'; if (view() === 'asetukset' || view() === 'nyt') render();
+  const n = await ha.syncAlarms(set.list, w); synced = sig; alarmInfo = n ? L.alarmText(w) : 'Ei odottavia hälytyksiä.'; if (view() === 'asetukset' || view() === 'nyt') render();
 }
 // Toteutunut keskilämpö anturista käynnissä oleville vaiheille
 async function means() {

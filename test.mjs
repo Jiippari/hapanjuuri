@@ -106,3 +106,9 @@ T('lisäaika antaa oman muistutuksen vain siinä vaiheessa, jossa se pyydettiin'
   const a = x => L.alarms(x, null, now, 1, 0).filter(y => y.k === 'more').map(y => Math.round((y.at - now) / M));
   assert.deepEqual(a(b), [30]); assert.deepEqual(a({ ...b, t: { ...b.t, fridge: now } }), []); assert.deepEqual(a({ ...b, more: undefined }), []); assert.deepEqual(a(undefined), []); assert.deepEqual(a(null), []);
 });
+T('hälytysteksti kertoo aiheen', () => {
+  const n = new Date(2026, 11, 13, 18, 20).getTime(), w = [{ at: n + 100 * M, msg: 'Ruoki hapanjuuri' }, { at: n + 709 * M, msg: 'Muotoile sämpylät' }, { at: n + 900 * M, msg: 'x' }];
+  const s = x => L.alarmText(x, n).replace(/\u00a0/g, ' ');
+  assert.equal(s(w.slice(0, 1)), 'Seuraava hälytys klo 20.00: Ruoki hapanjuuri.');
+  assert.match(s(w), /^Seuraava hälytys klo 20\.00: Ruoki hapanjuuri\. Sen jälkeen .*6\.09: Muotoile sämpylät\. Lisäksi 1 muu\.$/);
+});
