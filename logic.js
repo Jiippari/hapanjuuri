@@ -178,7 +178,8 @@ export function forward(b, now, feed, pc = 1) {
 
 /* ---------- Hälytykset ---------- */
 // Vain käynnissä olevan vaiheen ajat: ne eivät liiku itsestään, joten listaa ei kirjoiteta turhaan.
-export function alarms(b, feed, now, pc, every) {
+// feed = leivonnan juuri, last = viimeisin ruokinta
+export function alarms(b, feed, now, pc, every, last = feed) {
   const A = [], add = (k, at, msg) => { at = Math.round(at / M) * M; if (at > now + 20e3 && !A.some(a => Math.abs(a.at - at) < 5 * M && a.msg === msg)) A.push({ k, at, msg }); };
   const f = b && phase(b);
   if (f === 'feed') add('feed', b.plan.feed, 'Ruoki juuri leipää varten');
@@ -188,13 +189,13 @@ export function alarms(b, feed, now, pc, every) {
   if (f === 'bulk') {
     FOLDS.forEach((m, i) => { if (!b.t.fold[i]) add('fold' + i, b.t.mix + m * M, `Taittele taikina (${i + 1}/${FOLDS.length})`); });
     const j = judgeDough(b, now, pc);
-    if (!j.ready) { if (j.end - j.next > 20 * M && !night(j.next)) add('dcheck', j.next, 'Mittaa taikina'); add('dripe', j.end, 'Taikina on arviolta valmis, mittaa se'); }
+    if (!j.ready) { const nom = b.nom && !b.h0; if (!nom && j.end - j.next > 20 * M && !night(j.next)) add('dcheck', j.next, 'Mittaa taikina'); add('dripe', j.end, nom ? 'Taikina on arviolta valmis, katso merkit' : 'Taikina on arviolta valmis, mittaa se'); }
   }
   if (f === 'chill') add('shape', forward(b, now, feed, pc).at.shape, 'Ota taikina jääkaapista ja muotoile sämpylät');
   if (f === 'proof') { const o = forward(b, now, feed, pc).at.oven; if (o > now + M) { add('pre', o - PRE, `${EMPTY} Laita sitten ${kind(b) === KIND.loaf ? 'uuni ja pata' : 'uuni'} kuumenemaan`); add('oven', o, `Tee painallustesti. ${kind(b).n} uuniin`); } }
   if (f === 'oven') { const k = kind(b); if (k.lid) add('lid', b.t.oven + k.lid, 'Ota kansi pois ja laske lämpö 210 asteeseen'); add('core', b.t.oven + k.core, 'Mittaa sisälämpötila'); }
   if (f === 'cool' && !b.t.cut) add('cut', b.t.out + kind(b).cool, kind(b) === KIND.loaf ? 'Leivän saa nyt leikata' : 'Sämpylät ovat jäähtyneet');
-  if (every && feed) add('refeed', feed.fedAt + every * H, 'Ruoki hapanjuuri');
+  if (every && last) add('refeed', last.fedAt + every * H, 'Ruoki hapanjuuri');
   return A.sort((a, b) => a.at - b.at);
 }
 

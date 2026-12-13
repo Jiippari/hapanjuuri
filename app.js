@@ -74,7 +74,7 @@ async function push() {
   } catch (e) { alarmInfo = 'Hälytyksiä ei saatu päivitettyä: ' + e.message; synced = ''; render(); }
   pushing = false; if (again) { again = false; later(); }
 }
-const wanted = () => { const b = active(); return L.alarms(b, feedOf(b) || curFeed(), Date.now(), pace(), +set.every); };
+const wanted = () => { const b = active(); return L.alarms(b, feedOf(b) || curFeed(), Date.now(), pace(), +set.every, curFeed()); };
 async function syncAlarms() {
   if (ha.status !== 'on' || !set.list) return;
   const w = wanted(), sig = set.list + JSON.stringify(w); if (sig === synced) return;
@@ -118,6 +118,7 @@ const hd = t => { const x = new Date(t); return x.getHours() + '.' + String(x.ge
 const mT = 'Anna kellonaika numeroina, esim. 800 tai 8.00.';
 const hero = (o, pic) => `<div class="band hero"><div class="in"><div>${o.pre || ''}<h1>${o.h}</h1>${o.big ? `<div class="big">${o.big}</div>` : ''}<p>${o.p || ''}</p>${o.act || ''}</div>${pic || ''}</div></div>`;
 const SURF = ['Keskeltä hieman koholla kuin matala kumpu. Juuri nousee vielä.', 'Suora reunasta reunaan, kumpu on hävinnyt. Juuri on huipussa tai lähellä sitä.', 'Keskellä on kuoppa, ja lasissa näkyy usein raita ylempänä. Huippu on ohi.'];
+const SIGNS = [[0, 'Pinnalla kuplia'], [1, 'Hyllyy ravistettaessa'], [2, 'Reunat kaartuvat alas']];
 const BUB = ['Lasin läpi näkyy vain yksittäisiä pieniä kuplia, ja juuri on tiivistä kuin tahna.', 'Kuplia on joka puolella, myös pohjalla, ja osa on herneen kokoisia. Juuri on vaahtomaista.'];
 const starterForm = f => `<div class="stack"><h2>Mittaa juuri</h2>${f.h0 ? stepper('h', 'Korkeus nyt, cm', .5, f.checks.at(-1)?.h ?? f.h0) : stepper('h0', 'Korkeus heti ruokinnan jälkeen, cm', .5, 4)}${f.h0 ? `<div><p class="t">Pinta</p>${chips('surf', [[0, 'Kupera'], [1, 'Tasainen'], [2, 'Painunut keskeltä']], v => d.surf === v)}<p class="s hint">${SURF[d.surf]}</p></div><div><p class="t">Kuplat</p>${chips('bub', [[0, 'Vähän'], [1, 'Runsaasti']], v => d.bub === v)}<p class="s hint">${BUB[d.bub]}</p></div>` : ''}${err()}<div class="row">${btn(f.h0 ? 'jcheck' : 'jh0', 'Tallenna', 'm', `data-id="${f.id}"`)}${f.checks.length ? btn('jundo', 'Poista viimeisin mittaus', 'l', `data-id="${f.id}"`) : ''}</div></div>`;
 // Näkyy, kun juurta seurataan tai suunnitellaan, mutta taikinaa ei ole vielä kuitattu
@@ -166,10 +167,16 @@ function vNyt(now) {
   } else if (ph === 'bulk') {
     const j = L.judgeDough(b, now, pace()), k = T.fold.filter(Boolean).length, due = k < L.FOLDS.length && now >= T.mix + L.FOLDS[k] * M && !j.ready && j.p0 < 40, l = b.readings.at(-1), h0 = b.h0 || 7;
     pic = jar(h0, l && b.h0 ? l.h : h0, [[1 + b.target / 100, `Tavoite ${b.target} %`]]);
-    if (!b.h0) { o = { h: 'Merkitse lähtötaso', p: 'Laita taikina suorareunaiseen astiaan, tasoita pinta ja mittaa korkeus pohjasta.' }; side = `<div class="stack">${stepper('h0', 'Taikinan korkeus, cm', .5, 7)}${err()}<div class="row">${btn('dh0', 'Tallenna korkeus', 'm')}${btn('shape', 'Jatka mittaamatta', 'l')}</div></div>`; }
+    if (!b.h0 && b.nom) { // Ilman mittausta: aika ja merkit ratkaisevat
+      const s = d.s.filter(Boolean).length, left = j.end - now, ok = s >= 2 || left <= 0, dueN = k < L.FOLDS.length && now >= T.mix + L.FOLDS[k] * M && !ok;
+      o = dueN ? { h: 'Taittele taikina', big: `${k + 1}/${L.FOLDS.length}`, p: 'Venytä jokaista reunaa kerran ylös ja keskelle.' + (k === 0 && hasSeeds(am) ? ' Lisää samalla liotetut siemenet.' : ''), act: go('fold', 'Taittelin') }
+        : { h: s >= 2 ? (L.bowl(b) ? 'Valmis jääkaappiin' : 'Valmis muotoiltavaksi') : ok ? 'Katso merkit' : 'Taikina nousee', big: ok ? '' : dur(left), p: s >= 2 ? 'Merkit ovat kohdallaan.' : ok ? 'Arvioitu aika on täynnä. Jatka, jos näet vähintään kaksi merkkiä. Muuten odota 20 minuuttia.' : `Valmis arviolta ${klo(j.end, now)}. Arvio perustuu vain lämpötilaan, joten katso merkkejä jo aiemmin.`, act: L.bowl(b) ? go('fridge', 'Laitoin taikinan jääkaappiin', ok) : go('shape', 'Muotoilin taikinan', ok) };
+      side = `<div class="stack"><h2>Mitä näet?</h2>${chips('sign', SIGNS, v => d.s[v])}<p class="s">Kosteuta sormi ja paina taikinaa kevyesti. Valmis taikina tuntuu ilmavalta ja pehmeältä, ei tiiviiltä.</p><div>${btn('meas', 'Mittaan sittenkin', 'l')}</div></div>`;
+    }
+    else if (!b.h0) { o = { h: 'Merkitse lähtötaso', p: 'Laita taikina suorareunaiseen astiaan, tasoita pinta ja mittaa korkeus pohjasta.' }; side = `<div class="stack">${stepper('h0', 'Taikinan korkeus, cm', .5, 7)}${err()}<div class="row">${btn('dh0', 'Tallenna korkeus', 'm')}${btn('nomeas', 'Jatka mittaamatta', 'l')}</div><div><h3>Eikö astia sovi mittaamiseen?</h3><p>Paina noin 50 g taikinaa pieneen suoraan lasiin ja laita se taikinan viereen. Mittaa lasia ja kirjaa sen korkeudet tänne. Älä taittele lasin taikinaa.</p></div></div>`; }
     else {
       o = due ? { h: 'Taittele taikina', big: `${k + 1}/${L.FOLDS.length}`, p: 'Venytä jokaista reunaa kerran ylös ja keskelle. Mittaa korkeus ennen taittelua.' + (k === 0 && hasSeeds(am) ? ' Lisää samalla liotetut siemenet.' : ''), act: go('fold', 'Taittelin') } : { ...j, act: L.bowl(b) ? go('fridge', 'Laitoin taikinan jääkaappiin', j.ready) : go('shape', 'Muotoilin taikinan', j.ready) };
-      side = `<div class="stack"><h2>Mittaa taikina</h2>${stepper('h', 'Korkeus nyt, cm', .5, l?.h ?? b.h0)}<div><p class="t">Mitä näet?</p>${chips('sign', [[0, 'Pinnalla kuplia'], [1, 'Hyllyy ravistettaessa'], [2, 'Reunat kaartuvat alas']], v => d.s[v])}</div>${err()}<div class="row">${btn('dcheck', 'Tallenna mittaus', 'm')}${b.readings.length ? btn('dundo', 'Poista viimeisin mittaus', 'l') : ''}</div><div class="row"><span>Tavoite <b>${b.target} %</b></span>${btn('goal', '−5', '', 'data-by="-5" aria-label="Laske tavoitetta"')}${btn('goal', '+5', '', 'data-by="5" aria-label="Nosta tavoitetta"')}</div>`
+      side = `<div class="stack"><h2>Mittaa taikina</h2>${stepper('h', 'Korkeus nyt, cm', .5, l?.h ?? b.h0)}<div><p class="t">Mitä näet?</p>${chips('sign', SIGNS, v => d.s[v])}</div>${err()}<div class="row">${btn('dcheck', 'Tallenna mittaus', 'm')}${b.readings.length ? btn('dundo', 'Poista viimeisin mittaus', 'l') : ''}</div><div class="row"><span>Tavoite <b>${b.target} %</b></span>${btn('goal', '−5', '', 'data-by="-5" aria-label="Laske tavoitetta"')}${btn('goal', '+5', '', 'data-by="5" aria-label="Nosta tavoitetta"')}</div>`
         + (b.readings.length ? `<ul>${b.readings.map(r => { const q = Math.round(L.rise(b, r.h)); return `<li><div class="li"><span>${klo(r.t, now)}, ${dur(r.t - T.mix)}</span><span>${fi(r.h)} cm, ${q} %</span></div><div class="bar"><i style="width:${clamp(q, 0, 120) / 1.2}%"></i><b style="left:${clamp(b.target, 0, 119) / 1.2}%"></b></div></li>`; }).join('')}</ul>` : '') + '</div>';
     }
   } else if (ph === 'chill') {
@@ -331,6 +338,7 @@ const A = {
   mix() { const b = active(), f = feedOf(b) || (curFeed() && !curFeed().usedAt && Date.now() - curFeed().fedAt < 24 * H ? curFeed() : null); if (f) save({ ...f, usedAt: Date.now() }, true); d.s = [false, false, false]; stamp('mix', { starterPeak: peak(f), usedFeed: f?.id ?? null, ...(live != null && !b.fixed && { temp: live }) }); },
   dh0() { const h = num(d.h0); if (bad(h, 1, 60, mH)) return; d.h0 = ''; save({ ...active(), h0: h }); render(true); },
   dcheck() { const h = num(d.h), b = active(); if (bad(h, .5, 90, mH)) return; d.h = ''; save({ ...b, readings: [...b.readings, { t: Date.now(), h, s: [...d.s] }] }); render(true); scrollTo({ top: 0, behavior: 'smooth' }); },
+  nomeas() { d.err = ''; save({ ...active(), nom: true }); render(true); }, meas() { const { nom, ...b } = active(); save(b); render(true); },
   dundo() { const b = active(); save({ ...b, readings: b.readings.slice(0, -1) }); },
   goal(e) { const b = active(); save({ ...b, target: clamp(b.target + +e.dataset.by, 20, 120) }); },
   fold() { const b = active(); save({ ...b, t: { ...b.t, fold: [...b.t.fold, Date.now()] } }); },
@@ -339,7 +347,7 @@ const A = {
   undo() {
     const b = structuredClone(active()), t = b.t; for (const k of ['cut', 'out', 'oven', 'shape', 'fridge']) if (t[k]) { delete t[k]; return save(b); }
     if (t.fold.length) { t.fold.pop(); return save(b); }
-    if (t.mix) { delete t.mix; b.h0 = null; b.readings = []; delete b.tempAvg; const f = recs[b.usedFeed]; if (f && !f.del) { const { usedAt, ...r } = f; save(r, true); } return save(b); }
+    if (t.mix) { delete t.mix; delete b.nom; b.h0 = null; b.readings = []; delete b.tempAvg; const f = recs[b.usedFeed]; if (f && !f.del) { const { usedAt, ...r } = f; save(r, true); } return save(b); }
     if (t.feed) { delete t.feed; const f = b.feedId; delete b.feedId; save(b, true); if (f) drop(f); return; }
     nav('aikataulu');
   },

@@ -88,3 +88,7 @@ T('sekoitusohje seuraa reseptiä', () => {
   assert.match(S('kaurasampyla')[0], /100 g juurta ja 10 g hunajaa/); assert.ok(!/öljy/.test(S('perus').join()));
   x = S('siemen'); assert.match(x[0], /75 g siemeniä ja 75 g vettä/); assert.match(x.at(-1), /ensimmäisessä taittelussa/);
 });
+T('ilman mittausta ei pyydetä mittaamaan, ja muistutus lasketaan uusimmasta ruokinnasta', () => {
+  const b = bake({ h0: null, nom: true, readyAt: now + 40 * H, plan: L.plan(now + 40 * H, o, now), t: { fold: [], mix: now } }), f = t => ({ fedAt: t, h0: 4, temp: 21, ratio: 1, checks: [] }), x = L.alarms(b, f(now - 6 * H), now, 1, 12, f(now));
+  assert.deepEqual(x.map(a => a.k), ['fold0', 'fold1', 'fold2', 'dripe', 'refeed'].sort((p, q) => x.findIndex(a => a.k === p) - x.findIndex(a => a.k === q))); assert.ok(!x.some(a => /mittaa/i.test(a.msg))); assert.equal(x.find(a => a.k === 'refeed').at, now + 12 * H);
+});
