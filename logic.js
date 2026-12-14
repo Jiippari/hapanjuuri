@@ -28,12 +28,15 @@ export function feedMix(need, r) {
   const p = (need * 1.05 + 15) / (1 + 2 * r), s = p >= 20 ? 5 : 1, part = Math.max(5, Math.ceil(p / s) * s);
   return [part, part * r, part * r];
 }
+// Omat mitat [juuri, vesi, jauhot] grammoina. Nousuaika riippuu eniten siitä, paljonko jauhoja juuri saa syötäväkseen.
+export const ownFeed = m => Array.isArray(m) && m.length === 3 && m.every(v => typeof v === 'number' && v > 0 && v <= 5000) ? m : null;
+export const ownRatio = m => clamp(m[2] / m[0], .2, 50);
 export function amounts(r) {
   const F = r.flour * r.loaves, water = F * r.hyd / 100, starter = F * r.st / 100, salt = F * r.salt / 100;
   // Vanhoissa merkinnöissä on vain täysjyvän osuus ja laji, uusissa koko jauhoseos
   const mix = Array.isArray(r.mix) ? r.mix.map(x => ({ n: FLOURS[x.k]?.g || String(x.k), p: +x.p || 0 })) : r.wg ? [{ n: 'täysjyvää' + (r.wgn ? ', ' + r.wgn : ''), p: r.wg }] : [];
   const gr = x => ({ n: String(x.n), v: F * (+x.p || 0) / 100 }), sum = L => L.reduce((s, x) => s + x.v, 0), parts = mix.map(gr), add = (Array.isArray(r.add) ? r.add : []).map(gr), wg = sum(parts);
-  return { flour: F, white: F - wg, wg, parts, add, water, starter, salt, total: F + water + starter + salt + sum(add), real: (water + starter / 2) / (F + starter / 2) * 100, feed: feedMix(starter, r.ratio) };
+  return { flour: F, white: F - wg, wg, parts, add, water, starter, salt, total: F + water + starter + salt + sum(add), real: (water + starter / 2) / (F + starter / 2) * 100, feed: ownFeed(r.feed) || feedMix(starter, r.ratio) };
 }
 
 // Sämpylöiden määrä muuttuu, koko pysyy: jauhot seuraavat kappalemäärää. per = jauhoja kappaletta kohti, jotta pyöristykset eivät kerry.
@@ -111,10 +114,10 @@ export function starterPace(feeds) {
 }
 export const feedEnd = f => f.fedAt + starterH(tempOf(f), f.ratio, f.pace) * H;
 // Suhteet taulukoksi. Joko ruokinta tapahtuu hetkellä at, tai juuren pitää olla valmis hetkellä to.
-export function ratioTable({ temp, pc = 1, at, to, now }) {
-  const L = RATIOS.map(r => { const h = starterH(temp, r, pc), feed = to != null ? to - h * H : at, end = feed + h * H; return { r, h, feed, end, from: end - .15 * h * H, till: end + .2 * h * H, ok: to == null || feed >= now - 10 * M, late: night(to != null ? feed : end) }; });
+export function ratioTable({ temp, pc = 1, at, to, now, own }) {
+  const L = [...RATIOS.map(r => ({ r })), ...(own > 0 ? [{ r: own, own: true }] : [])].map(({ r, own }) => { const h = starterH(temp, r, pc), feed = to != null ? to - h * H : at, end = feed + h * H; return { r, own, h, feed, end, from: end - .15 * h * H, till: end + .2 * h * H, ok: to == null || feed >= now - 10 * M, late: night(to != null ? feed : end) }; });
   // Paras on se, jossa odottelua on vähiten eikä mitään tarvitse tehdä yöllä
-  const best = to == null ? null : L.filter(x => x.ok && !x.late).sort((a, b) => a.feed - b.feed)[0];
+  const best = to == null ? null : L.filter(x => x.ok && !x.late && !x.own).sort((a, b) => a.feed - b.feed)[0];
   return L.map(x => ({ ...x, best: x === best }));
 }
 

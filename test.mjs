@@ -162,3 +162,9 @@ T('sämpylöiden määrä muuttaa aineksia, koko pysyy eikä pyöristys kerry', 
   assert.equal(L.resize(500, 12, 15).flour, 625); let x = { flour: 500, pieces: 12 }; for (const n of [13, 14, 15, 16, 17, 16, 15, 14, 13, 12]) x = L.resize(x.flour, x.pieces, n, x.per); assert.deepEqual([x.flour, x.pieces], [500, 12]);
   assert.equal(L.resize(600, 12, 24, 500 / 12).flour, 1200); // itse muutettu jauhomäärä on uusi lähtökohta
 });
+T('omat ruokintamitat: aika jauhojen ja juuren suhteesta, grammat säilyvät', () => {
+  const n = +new Date(2026, 0, 10, 12), t = L.ratioTable({ temp: 22, at: n, now: n, own: L.ownRatio([30, 60, 60]) }), o = t.at(-1); assert.ok(o.own && t.length === L.RATIOS.length + 1); assert.equal(o.h, t.find(x => x.r === 2).h);
+  assert.ok(L.starterH(22, L.ownRatio([30, 60, 75])) > o.h); assert.ok(L.starterH(22, L.ownRatio([100, 50, 50])) < L.starterH(22, 1));
+  assert.deepEqual(L.amounts({ ...R, feed: [30, 60, 75], ratio: 2.5 }).feed, [30, 60, 75]); for (const bad of [[0, 1, 1], [1, 2], [null, 5, 5], 'x', undefined]) assert.equal(L.ownFeed(bad), null);
+  assert.ok(!L.ratioTable({ temp: 22, to: n + 21 * H, now: n, own: 8 }).some(x => x.own && x.best)); assert.equal(L.ratioTable({ temp: 22, at: n, now: n, own: null }).length, L.RATIOS.length);
+});

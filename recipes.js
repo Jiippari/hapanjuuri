@@ -60,7 +60,8 @@ export const CARE = [
   ['suhde', 'Minkä suhteen valitsen?', {
     '1 : 1 : 1': 'Nopein. Sopii, kun haluat leipoa samana päivänä tai virkistät jääkaappijuurta.',
     '1 : 2 : 2 ja 1 : 3 : 3': 'Hyvä arkisuhde, kun ruokit aamulla ja leivot iltapäivällä tai illalla.',
-    '1 : 6 : 6 ja 1 : 10 : 10': 'Hidas. Sopii yön yli, ja juuren maku pysyy miedompana.' }],
+    '1 : 6 : 6 ja 1 : 10 : 10': 'Hidas. Sopii yön yli, ja juuren maku pysyy miedompana.',
+    'Omat mitat': 'Aika lasketaan siitä, paljonko jauhoja on juureen verrattuna. Jos vettä on selvästi jauhoja enemmän, juuri jää löysäksi eikä ehkä tuplaannu. Katso silloin kuplia.' }],
   ['valmis', 'Mistä tunnistan valmiin juuren?', [
     'Juuri on vähintään tuplaantunut, ja kuplia näkyy joka puolella lasia.',
     'Pinta on kupera tai juuri tasoittunut. Kun keskelle tulee kuoppa, huippu on ohi.',
