@@ -10,10 +10,10 @@ const bake = x => ({ id: 'b', kind: 'bake', created: now, recipe: R, temp: 21, t
 T('taikinalaskuri', () => { const a = L.amounts(R); assert.deepEqual([a.flour, a.water, a.starter, a.salt], [1000, 700, 200, 20]); assert.equal(Math.round(a.real), 73); assert.ok(a.feed[0] * 3 >= 220); });
 T('aikataulu päättyy annettuun hetkeen ja välttää yön', () => {
   const ready = +new Date(2026, 11, 20, 10, 0), p = L.plan(ready, o, now); assert.equal(p.cut, ready); assert.ok(p.feasible && p.proofH >= 8 && p.proofH <= 16);
-  assert.ok(p.feed < p.mix && p.mix < p.shape && p.shape < p.oven && p.oven < p.out); assert.ok(Math.abs(p.mix - p.feed - L.starterH(21, 1) * H) < 1);
+  assert.ok(p.feed < p.mix && p.mix < p.shape && p.shape < p.oven && p.oven < p.out); assert.ok(Math.abs(p.wet - p.feed - L.starterH(21, 1) * H) < 1); assert.equal(p.mix - p.wet, H); assert.equal(p.shape - p.ball, 30 * M);
 });
 T('liian tiukka aika hylätään, ehdotettu aika käy', () => { const p = L.plan(now + 5 * H, o, now); assert.ok(!p.feasible); assert.ok(L.plan(p.earliest, o, now).feasible); });
-T('lämpimässä nousee nopeammin', () => { const r = L.bulkH(21, 50) / L.bulkH(26, 50); assert.ok(r > 1.7 && r < 2.1); assert.equal(L.autoTarget(26), 50); assert.equal(L.autoTarget(20), 75); });
+T('lämpimässä nousee nopeammin', () => { const r = L.bulkH(21, 50) / L.bulkH(26, 50); assert.ok(r > 1.7 && r < 2.1); });
 T('viivästys siirtää loppuja, kylmänousu joustaa', () => {
   const p = L.plan(now + 40 * H, o, now), b = bake({ readyAt: p.cut, plan: p, t: { fold: [], feed: p.feed, mix: p.mix } }), a = L.forward(b, p.mix, null);
   assert.ok(Math.abs(a.late) < M); const s = p.shape + 2 * H, c = L.forward({ ...b, t: { ...b.t, shape: s } }, s, null); assert.ok(c.late <= Math.max(0, (s + 8 * H) - p.oven) + M);
@@ -33,7 +33,7 @@ T('hälytykset koskevat vain käynnissä olevaa vaihetta eivätkä liiku itsest�
   const b = bake({ readyAt: now + 40 * H, plan: L.plan(now + 40 * H, o, now), t: { fold: [], mix: now } }), x = L.alarms(b, null, now, 1, 0), y = L.alarms(b, null, now + 10 * M, 1, 0);
   assert.deepEqual(x.map(a => a.k), ['fold0', 'fold1', 'fold2', 'dcheck', 'dripe']); assert.deepEqual(x, y);
   const c = { ...b, t: { fold: [], mix: now, shape: now, oven: now } }; assert.deepEqual(L.alarms(c, null, now, 1, 0).map(a => a.k), ['lid', 'core']);
-  assert.deepEqual(L.alarms({ ...c, t: { ...c.t, out: now } }, null, now, 1, 0).map(a => a.at), [now + 2 * H]);
+  assert.deepEqual(L.alarms({ ...c, t: { ...c.t, out: now } }, null, now, 1, 0).map(a => a.at), [now + H]);
   assert.equal(L.alarms(null, { fedAt: now, h0: 4, temp: 21, ratio: 1, checks: [] }, now, 1, 24).at(-1).at, now + 24 * H);
 });
 T('vianetsintä: yksi muutos kerrallaan', () => {
@@ -45,14 +45,14 @@ T('vianetsintä: yksi muutos kerrallaan', () => {
 T('muutokset edelliseen', () => { const a = bake({ readings: [{ t: 1, h: 9.4, s: [] }] }), b = bake({ readings: [{ t: 1, h: 11.5, s: [] }], recipe: { ...R, hyd: 65 } }); assert.deepEqual(L.changes(b, a), ['nousu 34 %'.replace(' ', ' ') + ' → 64 %', 'vesi 70 % → 65 %']); });
 T('yhdistäminen: uudempi voittaa, poisto säilyy', () => { const m = L.merge({ a: { upd: 2, v: 1 }, b: { upd: 1 } }, { a: { upd: 1, v: 0 }, b: { upd: 3, del: true } }); assert.equal(m.recs.a.v, 1); assert.ok(m.recs.b.del && m.changed); });
 T('sämpylät ja täysjyvä', () => {
-  const r = { ...R, loaves: 1, type: 'rolls', wg: 20 }, a = L.amounts(r); assert.deepEqual([a.white, a.wg, a.water], [400, 100, 350]); assert.equal(L.wgTarget(75, 20), 65); assert.equal(L.wgTarget(50, 40), 50);
+  const r = { ...R, loaves: 1, type: 'rolls', wg: 20 }, a = L.amounts(r); assert.deepEqual([a.white, a.wg, a.water], [400, 100, 350]);
   const p = L.plan(now + 40 * H, { ...o, type: 'rolls' }, now); assert.equal(p.cut - p.oven, 62 * M);
   const b = bake({ recipe: r, readyAt: p.cut, plan: p, t: { fold: [], mix: now, shape: now, oven: now } }); assert.deepEqual(L.alarms(b, null, now, 1, 0).map(x => x.k), ['core']); assert.equal(L.forward(b, now, null).at.cut, now + 62 * M);
   const c = { ...b, crumb: 'gummy', crust: 'good', readings: [{ t: now, h: 12, s: [] }], core: [{ t: 0, c: 97 }], t: { ...b.t, out: now, cut: now + 50 * M } }; assert.notEqual(L.advise(c).c, 'cut');
 });
 T('ehdotus: yön yli pöydällä ei enää jääkaappiin, illalla muotoiltu kyllä', () => {
   const at = (d, h, m) => +new Date(2026, 11, d, h, m), q = { type: 'rolls', temp: 20.3, target: 75, st: 20, ratio: 1, proof: 'auto', skipFeed: true, pace: 1 };
-  const a = L.suggest(q, at(13, 19, 42)); assert.equal(a.proof, 'room'); assert.ok(a.t < at(14, 12, 0), L.klo(a.t)); assert.equal(a.p.nights, 0); assert.ok(a.p.mix - at(13, 19, 42) < H);
+  const a = L.suggest(q, at(13, 19, 42)); assert.equal(a.proof, 'room'); assert.ok(a.t < at(14, 12, 0), L.klo(a.t)); assert.equal(a.p.nights, 0); assert.ok(a.p.wet - at(13, 19, 42) < H);
   const b = L.suggest({ ...q, temp: 25, target: 50 }, at(13, 15, 0)); assert.equal(b.proof, 'cold'); assert.equal(b.p.nights, 0); assert.ok(new Date(b.p.fridge).getHours() < 23 && b.p.shape - b.p.fridge >= 8 * H && b.p.oven - b.p.shape < 4 * H && b.p.target === 35 && b.t < at(14, 12, 0), L.klo(b.t));
   assert.equal(L.suggest({ ...q, proof: 'cold' }, at(13, 19, 42)).proof, 'cold');
 });
@@ -82,11 +82,24 @@ T('oma resepti grammoista palautuu samoiksi grammoiksi', () => {
   const G = { n: 'Koe', type: 'loaf', count: 2, white: 800, water: 730, starter: 210, salt: 21, mix: [{ k: 'rye', p: 150 }, { k: 'other', p: 50 }], add: [{ n: 'hunajaa', p: 30 }], note: '' }, r = C.fromGrams(G), a = L.amounts({ ...r, loaves: 2, ratio: 1 });
   assert.equal(r.flour, 500); assert.deepEqual([a.white, a.water, a.starter, a.salt, a.parts[0].v, a.add[0].v].map(Math.round), [800, 730, 210, 21, 150, 30]); assert.equal(C.fromGrams({ ...G, white: 0, mix: [] }), null);
 });
-T('sekoitusohje seuraa reseptiä', () => {
-  const S = id => C.mixSteps(L.amounts({ ...C.byId(id), flour: 500, loaves: 1, ratio: 1 }), v => Math.round(v) + ' g');
-  let x = S('ohrasampyla'); assert.equal(x.length, 6); assert.match(x[0], /320 g vettä.*100 g juurta\. Jätä 20 g/); assert.match(x[3], /10 g suolaa/); assert.match(x[4], /15 g rypsiöljyä/);
-  assert.match(S('kaurasampyla')[0], /100 g juurta ja 10 g hunajaa/); assert.ok(!/öljy/.test(S('perus').join()));
-  x = S('siemen'); assert.match(x[0], /75 g siemeniä ja 75 g vettä/); assert.match(x.at(-1), /ensimmäisessä taittelussa/);
+T('perusohje on sama kaikille, vain määrät ja sämpylöiden vaiheet vaihtuvat', () => {
+  const G = (id, o) => { const r = C.byId(id), x = { ...r, flour: 500, loaves: 1, ratio: 1 }; return C.guide(L.amounts(x), v => Math.round(v) + ' g', { rolls: r.type === 'rolls', pieces: 12, loaves: 1, target: 30, oven: L.KIND[r.type], ...o }); }, txt = S => S.flatMap(s => s.t).join('\n'), step = (S, n) => S.find(s => s.n === n).t.join('\n');
+  const loaf = G('perus'); assert.deepEqual(loaf.map(s => s.n), ['Juuren ruokinta', 'Sekoitus', 'Lepo', 'Suola', 'Nousu ja taittelut', 'Esimuotoilu', 'Pöytälepo', 'Muotoilu', 'Kohotus', 'Uuni ja viillot', 'Paisto', 'Jäähdytys', 'Säilytys']);
+  for (const r of C.RECIPES) for (const proof of ['cold', 'room', undefined]) { const S = G(r.id, { proof }); assert.ok(S.every(s => s.t.length && s.t.every(Boolean)), r.n); assert.ok(!/undefined|NaN|null|false/.test(txt(S)), r.n); assert.equal(S.length, r.type === 'rolls' ? 11 : 13); }
+  let x = G('ohrasampyla'); assert.match(step(x, 'Sekoitus'), /320 g vettä.*100 g juurta\. Jätä 20 g/); assert.match(step(x, 'Suola'), /10 g suolaa[\s\S]*15 g rypsiöljyä/); assert.ok(!/öljy/i.test(txt(loaf)));
+  assert.match(step(G('kaurasampyla'), 'Sekoitus'), /100 g juurta ja 10 g hunajaa/); x = G('siemen'); assert.match(step(x, 'Sekoitus'), /75 g siemeniä ja 75 g vettä/); assert.match(step(x, 'Nousu ja taittelut'), /ensimmäisessä taittelussa/);
+  assert.match(step(loaf, 'Paisto'), /20 minuuttia, ja laske lämpö 220/); assert.match(step(loaf, 'Uuni ja viillot'), /250 asteeseen/);
+  assert.equal(G('ohrasampyla', { proof: 'room' }).find(s => s.n === 'Muotoilu').p, 'bulk'); assert.equal(G('ohrasampyla', { proof: 'cold' }).find(s => s.n === 'Muotoilu').p, 'chill');
+});
+T('lepo, suola, esimuotoilu ja jääkaappi hälyttävät omalla vuorollaan', () => {
+  const p = L.plan(now + 40 * H, o, now), b = t => bake({ skipFeed: true, readyAt: p.cut, plan: p, t: { fold: [], ...t } }), A = (t, at = now) => L.alarms(b(t), null, at, 1, 0).map(a => [a.k, Math.round((a.at - now) / M)]), P = t => L.phase(b(t));
+  assert.equal(P({ wet: now }), 'rest'); assert.deepEqual(A({ wet: now }), [['salt', 60]]);
+  assert.equal(P({ wet: now - H, mix: now }), 'bulk'); assert.equal(P({ wet: now, mix: now, ball: now }), 'bench'); assert.deepEqual(A({ wet: now - 9 * H, mix: now - 8 * H, ball: now }), [['shape', 30]]);
+  assert.deepEqual(A({ wet: now - 9 * H, mix: now - 8 * H, ball: now - H / 2, shape: now })[0], ['cold', 30]);
+  const list = t => L.forward(b(t), now, null).list.map(x => x.k); assert.deepEqual(list({}).filter(k => !/^fold/.test(k)), ['wet', 'mix', 'ball', 'shape', 'pre', 'oven', 'out', 'cut']);
+  assert.ok(!list({ mix: now - 8 * H, shape: now }).some(k => k === 'ball' || k === 'wet')); // vanha leivonta ilman uusia kuittauksia
+  const old = { ...b({}), plan: { feed: null, mix: now + 5 * H, shape: p.shape, oven: p.oven } }; assert.equal(L.forward(old, now, null).at.wet, now + 4 * H); assert.equal(L.alarms(old, null, now, 1, 0)[0].at, now + 4 * H);
+  assert.ok(Math.abs(L.forward(b({}), now, null).late) < M);
 });
 T('ilman mittausta ei pyydetä mittaamaan, ja muistutus lasketaan uusimmasta ruokinnasta', () => {
   const b = bake({ h0: null, nom: true, readyAt: now + 40 * H, plan: L.plan(now + 40 * H, o, now), t: { fold: [], mix: now } }), f = t => ({ fedAt: t, h0: 4, temp: 21, ratio: 1, checks: [] }), x = L.alarms(b, f(now - 6 * H), now, 1, 12, f(now));
@@ -119,9 +132,9 @@ T('oman reseptin nousutavoite säilyy', () => {
 T('reseptin omat uuniajat ohjaavat paistoa ja hälytyksiä, sämpylöihin ne eivät vaikuta', () => {
   const oven = { hot: 250, low: 220, lid: 20, bake: 40 }, t = { fold: [], mix: now - 9 * H, shape: now - 2 * H, oven: now }, o = { type: 'loaf', proof: 'room', temp: 24, target: 30, st: 20, skipFeed: true };
   const p = L.plan(now + 20 * H, { ...o, oven }, now), q = L.plan(now + 20 * H, o, now), x = r => L.alarms(bake({ recipe: { type: 'loaf', st: 20, ...r }, readyAt: p.cut, plan: p, t }), null, now, 1, 0);
-  assert.equal(p.out - p.oven, 40 * M); assert.equal(q.out - q.oven, 45 * M);
+  assert.equal(p.out - p.oven, 40 * M); assert.equal(q.out - q.oven, 40 * M);
   assert.deepEqual(x({ oven }).map(a => [Math.round((a.at - now) / M), a.msg]), [[20, 'Ota kansi pois ja laske lämpö 220 asteeseen'], [35, 'Mittaa sisälämpötila']]);
-  assert.equal(x({ oven: { ...oven, drop: true } })[0].msg, 'Ota kansi pois'); assert.match(x({})[0].msg, /210/); assert.match(x({ oven: { lid: 0 } })[0].msg, /210/);
+  assert.equal(x({ oven: { ...oven, drop: true } })[0].msg, 'Ota kansi pois'); assert.match(x({})[0].msg, /220/); assert.match(x({ oven: { lid: 0 } })[0].msg, /220/); assert.equal(x({ oven: { ...oven, bake: 50 } })[1].at, now + 45 * M);
   assert.equal(L.kind({ recipe: { type: 'rolls', oven } }), L.KIND.rolls);
 });
 T('lisäajan painallukset lasketaan yhteen', () => {

@@ -33,11 +33,14 @@ export function amounts(r) {
 export const mixText = r => Array.isArray(r.mix) ? r.mix.map(x => `${FLOURS[x.k]?.n || x.k} ${fi(x.p)} %`).join(', ') : r.wg > 0 ? `täysjyvää ${fi(r.wg)} %${r.wgn ? ' (' + r.wgn + ')' : ''}` : '';
 
 /* ---------- Kestot ---------- */
-export const autoTarget = t => Math.round(clamp(75 - (t - 20) / 6 * 25, 50, 75) / 5) * 5;
+// Nousutavoite, kun omia mittauksia ei vielä ole
+export const GOAL = 30;
 export const bulkH = (temp, goal, st = 20) => 4.5 * 2 ** ((26 - temp) / 5.5) * Math.sqrt(goal / 50) * Math.sqrt(20 / st);
 export const starterH = (temp, ratio) => 5 * 2 ** ((25 - temp) / 6) * (RATIO[ratio] || 1);
 export const proofH = temp => clamp(1.5 * 2 ** ((24 - temp) / 8), 1, 3.5);
 export const FOLDS = [30, 60, 90], REST = 30 * M, PRE = 45 * M;
+// Lepo ennen suolaa, lepo esimuotoilun jälkeen ja muotoillun leivän aika pöydällä ennen jääkaappia
+export const AUTO = H, BENCH = 30 * M, ROOM = 30 * M;
 // Tekemättömät taittelut. Lepo lasketaan edellisestä tehdystä taittelusta, joten väli on aina vähintään puoli tuntia.
 // Viimeisenkin jälkeen taikina ehtii levätä ennen nousun loppua, muuten taittelu jätetään pois.
 export function folds(t, mix, end) {
@@ -46,7 +49,7 @@ export function folds(t, mix, end) {
 }
 // Leipä paistetaan padassa kannen alla, sämpylät pellillä
 export const KIND = {
-  loaf: { n: 'Leipä', hot: 240, low: 210, bake: 45 * M, lid: 25 * M, core: 40 * M, cool: 2 * H },
+  loaf: { n: 'Leipä', hot: 250, low: 220, bake: 40 * M, lid: 20 * M, core: 35 * M, cool: H },
   rolls: { n: 'Sämpylät', rolls: true, bake: 17 * M, lid: 0, core: 14 * M, cool: 45 * M },
 };
 // Resepti voi tuoda leivälle omat uuniajat: { hot, low, lid, bake, drop }. Ajat minuutteina, drop = lämpö alas heti.
@@ -65,8 +68,8 @@ export const EMPTY = 'Ota anturi, taikina ja liinat pois uunista.';
 // Lisäaika kertyy: uusi painallus jatkaa vielä tulossa olevaa muistutusta
 export const addMore = (b, min, now) => { const f = phase(b); return { f, at: (b.more?.f === f && b.more.at > now ? b.more.at : now) + min * M }; };
 export const COLDUP = .75; // kylmä taikina kohoaa hitaammin, h
-// Täysjyvä heikentää sitkoa, joten silloin muotoillaan aiemmin
-export const wgTarget = (g, wg) => Math.max(50, g - (wg >= 15 ? 10 : 0) - (wg >= 35 ? 10 : 0));
+// Pisin jääkaappiaika tunteina
+const coldMax = rolls => rolls ? 16 : 24;
 
 // Kasvu oletetaan kiihtyväksi: kasvu = tavoite · (aika / kesto)²
 export function eta(t0, last, goal, tp) {
@@ -92,19 +95,19 @@ export function pace(bakes) {
 const night = t => { const d = new Date(t), h = d.getHours() + d.getMinutes() / 60; return h >= 23 || h < 6; };
 // o: {temp, target, st, ratio, proof:'cold'|'room', skipFeed, pace}
 export function plan(ready, o, now) {
-  const { bake: BAKE, cool: COOL } = ovenOf(o.type, o.oven);
+  const { bake: BAKE, cool: COOL, rolls } = ovenOf(o.type, o.oven), bench = rolls ? 0 : BENCH;
   const bw = inBowl(o.type, o.proof), target = bw ? bowlTarget(o.target) : o.target, up = proofH(o.temp) + COLDUP;
   const bulk = bulkH(o.temp, target, o.st) * (o.pace || 1) * H, start = starterH(o.temp, o.ratio) * H;
   const back = ph => {
-    const out = ready - COOL, oven = out - BAKE, shape = oven - (bw ? up : ph) * H, fridge = bw ? shape - ph * H : null, mix = (fridge ?? shape) - bulk, feed = o.skipFeed ? null : mix - start;
-    const hands = [['juuren ruokinta', feed], ['taikinan teko', mix], ['taittelu', mix + FOLDS.at(-1) * M], ['jääkaappiin laitto', fridge], ['muotoilu', shape], ['uunin lämmitys', oven - PRE], ['paisto', out]].filter(x => x[1] != null && night(x[1]));
-    return { feed, mix, fridge, shape, target, riseH: bw ? up : ph, pre: oven - PRE, oven, out, cut: ready, proofH: ph, nights: hands.length, late: hands, start: feed ?? mix };
+    const out = ready - COOL, oven = out - BAKE, shape = oven - (bw ? up : ph) * H, fridge = bw ? shape - ph * H : null, ball = rolls ? null : shape - bench, mix = (fridge ?? ball ?? shape) - bulk, wet = mix - AUTO, feed = o.skipFeed ? null : wet - start;
+    const hands = [['juuren ruokinta', feed], ['taikinan teko', wet], ['suolan lisäys', mix], ['taittelu', mix + FOLDS.at(-1) * M], ['jääkaappiin laitto', fridge], ['muotoilu', shape], ['uunin lämmitys', oven - PRE], ['paisto', out]].filter(x => x[1] != null && night(x[1]));
+    return { feed, wet, mix, fridge, ball, shape, target, riseH: bw ? up : ph, pre: oven - PRE, oven, out, cut: ready, proofH: ph, nights: hands.length, late: hands, start: feed ?? wet };
   };
   let opts = [proofH(o.temp)];
-  if (o.proof === 'cold') { opts = []; for (let h = 8; h <= 16; h += .5) opts.push(h); }
+  if (o.proof === 'cold') { opts = []; for (let h = 8; h <= coldMax(rolls); h += .5) opts.push(h); }
   const all = opts.map(back), ok = all.filter(p => p.start >= now - 10 * M);
   const best = (ok.length ? ok : all).sort((a, b) => a.nights - b.nights || Math.abs(a.proofH - 12) - Math.abs(b.proofH - 12))[0];
-  const least = (o.skipFeed ? 0 : start) + bulk + opts[0] * H + (bw ? up * H : 0) + BAKE + COOL;
+  const least = (o.skipFeed ? 0 : start) + AUTO + bulk + bench + opts[0] * H + (bw ? up * H : 0) + BAKE + COOL;
   return { ...best, feasible: ok.length > 0, earliest: Math.ceil((now + least) / (30 * M)) * 30 * M };
 }
 
@@ -114,7 +117,7 @@ export function cost(p, o, now) {
   const e = new Date(p.cut), eh = e.getHours() + e.getMinutes() / 60;
   return p.nights * 3 + (eh > 21.5 || eh < 6 ? 2 : 0) // valmis leipä myöhään illalla ei ilahduta ketään
     + (o.proof === 'cold' && !overnight(p) ? 4 : 0) // jääkaapista on hyötyä vasta yön yli
-    + (o.skipFeed ? Math.max(0, (p.mix - now) / H - 1) * 2 : 0); // huipulla oleva juuri ei odota
+    + (o.skipFeed ? Math.max(0, (p.wet - now) / H - 1) * 2 : 0); // huipulla oleva juuri ei odota
 }
 // Valitsee viimeisen nousun tavan ja tarvittaessa valmistumisajan. o.proof: 'auto' | 'cold' | 'room'
 export function suggest(o, now, ready) {
@@ -135,8 +138,10 @@ export function phase(b) {
   if (t.out) return b.ratedAt ? 'done' : 'cool';
   if (t.oven) return 'oven';
   if (t.shape) return 'proof';
+  if (t.ball) return 'bench';
   if (t.fridge) return 'chill';
   if (t.mix) return 'bulk';
+  if (t.wet) return 'rest';
   return t.feed || b.skipFeed ? 'starter' : 'feed';
 }
 export function judgeStarter(f, now) {
@@ -166,29 +171,32 @@ export function judgeDough(b, now, pc = 1) {
   return { ...o, h: 'Odota vielä', p: `${when} Valmis arviolta ${klo(Math.max(end, now), now)}.` + (fell ? ' Pinta laski edellisestä, mikä on normaalia taittelun jälkeen.' : '') };
 }
 
-// Toteutuneet ajat + arviot niiden jatkoksi. Viivästys siirtää loppuja, kylmänousu joustaa välillä 8–16 h.
+// Toteutuneet ajat + arviot niiden jatkoksi. Viivästys siirtää loppuja, kylmänousu joustaa 8 tunnista ylöspäin.
 export function forward(b, now, feed, pc = 1) {
-  const { bake: BAKE, cool: COOL, n: N } = kind(b), t = b.t, p = b.plan, at = (real, est) => real ?? Math.max(est, now);
+  const { bake: BAKE, cool: COOL, n: N, rolls } = kind(b), t = b.t, p = b.plan, at = (real, est) => real ?? Math.max(est, now);
   const tFeed = b.skipFeed ? null : at(t.feed, p.feed);
-  const tMix = at(t.mix, b.skipFeed ? p.mix : t.feed && feed ? judgeStarter(feed, now).end : tFeed + starterH(tempOf(b), b.recipe.ratio) * H);
+  const tWet = at(t.wet ?? t.mix, b.skipFeed ? p.wet ?? p.mix - AUTO : t.feed && feed ? judgeStarter(feed, now).end : tFeed + starterH(tempOf(b), b.recipe.ratio) * H);
+  const tMix = at(t.mix, tWet + AUTO);
   const tUp = t.mix ? judgeDough(b, now, pc).end : tMix + bulkH(tempOf(b), b.target, b.recipe.st) * pc * H, bw = bowl(b) && !(t.shape && !t.fridge);
-  const tFridge = bw ? at(t.fridge, tUp) : null, tShape = at(t.shape, bw ? clamp(p.shape, tFridge + 8 * H, tFridge + 16 * H) : tUp);
-  const tOven = at(t.oven, bowl(b) ? tShape + (proofH(b.temp) + (t.shape && !t.fridge ? 0 : COLDUP)) * H : b.proof === 'cold' ? clamp(p.oven, tShape + 8 * H, tShape + 16 * H) : tShape + proofH(b.temp) * H);
+  const tFridge = bw ? at(t.fridge, tUp) : null, tBall = rolls ? null : at(t.ball ?? t.shape, tUp), tShape = at(t.shape, bw ? clamp(p.shape, tFridge + 8 * H, tFridge + 16 * H) : rolls ? tUp : tBall + BENCH);
+  const tOven = at(t.oven, bowl(b) ? tShape + (proofH(b.temp) + (t.shape && !t.fridge ? 0 : COLDUP)) * H : b.proof === 'cold' ? clamp(p.oven, tShape + 8 * H, tShape + coldMax(rolls) * H) : tShape + proofH(b.temp) * H);
   const tOut = at(t.out, tOven + BAKE), tCut = at(t.cut, tOut + COOL);
   const L = [];
   const add = (k, n, v, done) => L.push({ k, n, t: v, done: !!done });
   if (!b.skipFeed) add('feed', 'Ruoki juuri', tFeed, t.feed);
-  add('mix', 'Sekoita taikina', tMix, t.mix);
+  if (t.wet || !t.mix) add('wet', 'Sekoita taikina', tWet, t.wet);
+  add('mix', 'Lisää suola', tMix, t.mix);
   t.fold.forEach((x, i) => { if (x) add('fold' + i, `Taittele ${i + 1}/${FOLDS.length}`, x, x); });
-  const F = t.shape || t.fridge ? [] : folds(t, tMix, tUp).filter(x => x.at > now - 45 * M), wait = F[0] ? Math.max(0, now - F[0].at) : 0;
+  const F = t.shape || t.ball || t.fridge ? [] : folds(t, tMix, tUp).filter(x => x.at > now - 45 * M), wait = F[0] ? Math.max(0, now - F[0].at) : 0;
   F.forEach(x => add('fold' + x.i, `Taittele ${x.i + 1}/${FOLDS.length}`, x.at + wait));
   if (bw) add('fridge', 'Taikina jääkaappiin', tFridge, t.fridge);
-  add('shape', b.proof === 'cold' && !bowl(b) ? 'Muotoile ja laita jääkaappiin' : 'Muotoile ja jätä kohoamaan', tShape, t.shape);
+  if (!rolls && (t.ball || !t.shape)) add('ball', 'Esimuotoile', tBall, t.ball);
+  add('shape', b.proof === 'cold' && !bowl(b) ? 'Muotoile, sitten jääkaappiin' : 'Muotoile ja jätä kohoamaan', tShape, t.shape);
   if (!t.oven) add('pre', 'Uuni kuumenemaan', Math.max(tOven - PRE, t.shape ? 0 : tShape), false);
   add('oven', `${N} uuniin`, tOven, t.oven);
   add('out', 'Ota uunista', tOut, t.out);
   add('cut', 'Valmis syötäväksi', tCut, t.cut);
-  return { list: L, at: { feed: tFeed, mix: tMix, shape: tShape, oven: tOven, out: tOut, cut: tCut }, late: tCut - b.readyAt };
+  return { list: L, at: { feed: tFeed, wet: tWet, mix: tMix, ball: tBall, shape: tShape, oven: tOven, out: tOut, cut: tCut }, late: tCut - b.readyAt };
 }
 
 /* ---------- Hälytykset ---------- */
@@ -198,7 +206,10 @@ export function alarms(b, feed, now, pc, every, last = feed) {
   const A = [], add = (k, at, msg) => { at = Math.round(at / M) * M; if (at > now + 20e3 && !A.some(a => Math.abs(a.at - at) < 5 * M && a.msg === msg)) A.push({ k, at, msg }); };
   const f = b && phase(b);
   if (f === 'feed') add('feed', b.plan.feed, 'Ruoki juuri leipää varten');
-  if (f === 'starter' && b.skipFeed) add('mix', b.plan.mix, 'Sekoita taikina');
+  if (f === 'starter' && b.skipFeed) add('wet', b.plan.wet ?? b.plan.mix - AUTO, 'Sekoita taikina');
+  if (f === 'rest') add('salt', b.t.wet + AUTO, 'Lisää suola taikinaan');
+  if (f === 'bench') add('shape', b.t.ball + BENCH, 'Muotoile leipä');
+  if (f === 'proof' && b.proof === 'cold' && !bowl(b)) add('cold', b.t.shape + ROOM, 'Laita leipä jääkaappiin');
   const active = feed && !feed.usedAt && (f === 'starter' && !b.skipFeed || !f || f === 'feed' || f === 'cool');
   if (active && now - feed.fedAt < 24 * H) { const j = judgeStarter(feed, now); if (!j.stop) { if (j.end - j.next > 20 * M && !night(j.next)) add('jcheck', j.next, 'Mittaa juuri'); add('jripe', j.end, 'Juuri on arviolta huipulla, tarkista se'); } }
   if (f === 'bulk') {
@@ -227,13 +238,13 @@ const ORDER = ['core', 'under', 'cut', 'weak', 'over', 'shape', 'wet', 'hot', 's
 const CAUSE = {
   core: ['Sisus ei ehtinyt kypsyä', 'Paista sisälämpötilaan 96–98 °C', 'Mittaa leivän paksuimmasta kohdasta. Suojaa kuori foliolla, jos se tummuu ennen kuin keskusta on kypsä.'],
   under: ['Nousu jäi lyhyeksi', 'Anna taikinan nousta pidempään', 'Mittaa kasvu suorareunaisesta astiasta ja muotoile vasta, kun tavoite on täynnä.'],
-  cut: ['Leipä leikattiin lämpimänä', 'Anna jäähtyä 2 tuntia', 'Sisus kypsyy ja kuivahtaa loppuun jäähtyessä. Pidä muu ennallaan.'],
+  cut: ['Leipä leikattiin lämpimänä', 'Anna jäähtyä vähintään tunti', 'Sisus kypsyy ja kuivahtaa loppuun jäähtyessä. Pidä muu ennallaan.'],
   weak: ['Juuri ei ollut huipulla', 'Vahvista juurta ensin', 'Ruoki juurta, kunnes se tuplaantuu selvästi, ja tee taikina juuren ollessa huipulla.'],
   over: ['Nousu meni pitkäksi', 'Lyhennä nousua', 'Muotoile aiemmin kuin viimeksi ja pidä muu ennallaan.'],
-  shape: ['Muotoilu jäi löysäksi', 'Kiristä muotoilua', 'Esimuotoile, lepuuta 20 minuuttia ja kiristä pinta vetämällä taikinaa pöytää vasten.'],
+  shape: ['Muotoilu jäi löysäksi', 'Kiristä muotoilua', 'Esimuotoile, anna levätä puoli tuntia ja kiristä pinta vetämällä taikinaa pöytää vasten.'],
   wet: ['Taikinassa on paljon vettä', 'Vähennä vettä hieman', 'Kokeile 5 prosenttiyksikköä pienempää vesimäärää.'],
-  hot: ['Loppupaisto oli kuuma tai pitkä', 'Laske loppulämpö 210 asteeseen', 'Lopeta paisto mittarin mukaan ja kääri jäähtynyt leipä pyyhkeeseen.'],
-  steam: ['Alusta puuttui höyry', 'Paista alku kannen alla', 'Esikuumenna pata ja pidä kansi päällä 25 minuuttia.'],
+  hot: ['Loppupaisto oli kuuma tai pitkä', 'Laske loppulämpöä 10–20 astetta', 'Lopeta paisto mittarin mukaan ja kääri jäähtynyt leipä pyyhkeeseen.'],
+  steam: ['Alusta puuttui höyry', 'Paista alku kannen alla', 'Esikuumenna pata ja pidä kansi päällä ensimmäiset 20 minuuttia.'],
   open: ['Kuori sai vähän kuivaa lämpöä', 'Paista 5 min pidempään ilman kantta', 'Kuori saa väriä ja rapeutuu vasta, kun kansi on pois.'],
   floor: ['Pohja sai liikaa lämpöä', 'Suojaa pohja', 'Laita padan alle uunipelti tai siirrä pata tasoa ylemmäs.'],
   acid: ['Pitkä kylmänousu tai nälkäinen juuri', 'Lyhennä kylmänousua', 'Pidä jääkaappinousu 8–10 tunnissa ja ruoki juuri kahdesti ennen leivontaa.'],
@@ -264,7 +275,7 @@ export function diagnose(sym, b) {
   if (b && L[0]) {
     const p = finalRise(b), T = b.target;
     if (L[0].c === 'under') goal = p != null && p >= T - 5 ? Math.min(90, T + 10) : T;
-    if (L[0].c === 'over') goal = Math.max(40, (p == null ? T : Math.min(T, p)) - 10);
+    if (L[0].c === 'over') goal = Math.max(20, (p == null ? T : Math.min(T, p)) - 10);
     if (L[0].c === 'under') L[0].h = `Nosta ${goal} prosenttiin asti`;
     if (L[0].c === 'over') L[0].h = `Muotoile jo ${goal} prosentissa`;
   }
@@ -272,8 +283,8 @@ export function diagnose(sym, b) {
 }
 export function advise(b) {
   const sym = [b.crumb, b.crust, ...(b.extra || [])].filter(s => s && s !== 'good'), d = diagnose(sym, b), p = finalRise(b);
-  if (d.list[0]) return { ...d.list[0], g: b.crumb === 'good' && p != null ? clamp(Math.round(p / 5) * 5, 40, 90) : d.goal };
-  const g = p == null ? b.target : clamp(Math.round(p / 5) * 5, 40, 90);
+  if (d.list[0]) return { ...d.list[0], g: b.crumb === 'good' && p != null ? clamp(Math.round(p / 5) * 5, 20, 90) : d.goal };
+  const g = p == null ? b.target : clamp(Math.round(p / 5) * 5, 20, 90);
   return { h: 'Toista sama uudelleen', p: `Tämä onnistui. Tavoittele jälleen ${g} prosentin nousua.`, why: '', g };
 }
 // Mikä muuttui edelliseen leipään verrattuna
@@ -284,7 +295,7 @@ export function changes(b, a) {
   if (Array.isArray(a.recipe.mix) && Array.isArray(b.recipe.mix) && Math.abs((a.recipe.wg || 0) - (b.recipe.wg || 0)) < 1 && mixText(a.recipe) !== mixText(b.recipe)) L.push(`jauhot ${mixText(a.recipe) || 'vehnä'} → ${mixText(b.recipe) || 'vehnä'}`);
   c('vesi', a.recipe.hyd, b.recipe.hyd, pr, 1); c('juuri', a.recipe.st, b.recipe.st, pr, 1); c('suola', a.recipe.salt, b.recipe.salt, v => fi(v) + ' %', .1);
   c('lämpötila', tempOf(a), tempOf(b), v => fi(v) + ' °C', 1); c('sisälämpö', a.core?.at(-1)?.c, b.core?.at(-1)?.c, v => fi(v, 0) + ' °C', 1);
-  if (a.proof !== b.proof) L.push(b.proof === 'cold' ? 'kylmänousu huonenousun tilalle' : 'huonenousu kylmänousun tilalle'); else c('viimeinen nousu', D(a, 'shape', 'oven'), D(b, 'shape', 'oven'), dur, H);
+  if (a.proof !== b.proof) L.push(b.proof === 'cold' ? 'kylmänousu huonenousun tilalle' : 'huonenousu kylmänousun tilalle'); else c('viimeinen nousu', D(a, 'shape', 'oven'), D(b, 'shape', 'oven'), dur, H); c('lepo ennen suolaa', D(a, 'wet', 'mix'), D(b, 'wet', 'mix'), dur, 20 * M);
   c('jäähdytys', D(a, 'out', 'cut'), D(b, 'out', 'cut'), dur, 20 * M);
   return L;
 }
