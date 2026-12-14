@@ -221,8 +221,8 @@ const times = (f, c) => `${fi(c.h)} cm, ${fi(c.h / f.h0)}-kertainen`;
 // Otsikko kertoo tallennetun tiedon myös silloin, kun osio on kiinni
 const starterT = f => 'Mittaa juuren nousu' + (f.h0 ? `<small>${f.checks.length ? `Viimeksi ${times(f, f.checks.at(-1))}` : `Lähtökorkeus ${fi(f.h0)} cm tallennettu`}</small>` : '');
 function starterSaved(f) {
-  const a = wanted().find(x => x.k === 'jcheck');
-  return `<div class="saved"><p><b>✓ Lähtökorkeus ${fi(f.h0)} cm on tallennettu</b></p><p>Juuri on tuplaantunut, kun korkeus on ${fi(f.h0 * 2)} cm.${a ? ` Mittaa seuraavan kerran ${klo(a.at)}.${ha.status === 'on' && set.list ? ' Saat siitä muistutuksen.' : ''}` : ''}</p>${f.checks.length ? `<ul class="ing">${f.checks.map(c => `<li><span>${cap(klo(c.t))}</span><b>${times(f, c)}</b></li>`).join('')}</ul>` : ''}${btn('jeh0', 'Korjaa lähtökorkeus', 'l', `data-id="${f.id}"`)}</div>`;
+  const a = wanted().find(x => x.k === 'jcheck'), li = (t, x) => `<li><span>${cap(klo(t))}</span><b>${x}</b></li>`;
+  return `<div class="saved"><p><b>✓ Lähtökorkeus ${fi(f.h0)} cm on tallennettu</b></p><p>Juuri on tuplaantunut, kun korkeus on ${fi(f.h0 * 2)} cm.${a ? ` Mittaa seuraavan kerran ${klo(a.at)}.${ha.status === 'on' && set.list ? ' Saat siitä muistutuksen.' : ''}` : ''}</p><ul class="ing">${li(f.fedAt, 'Ruokinta')}${f.h0At ? li(f.h0At, `${fi(f.h0)} cm, lähtökorkeus`) : ''}${f.checks.map(c => li(c.t, times(f, c))).join('')}</ul>${btn('jeh0', 'Korjaa lähtökorkeus', 'l', `data-id="${f.id}"`)}</div>`;
 }
 const starterForm = f => !f.h0 || d.eh0 ? `<div class="stack"><p class="s">Laita kuminauha pinnan kohdalle heti ruokinnan jälkeen. Mittaus tarkentaa arviota.</p>${stepper('h0', 'Korkeus heti ruokinnan jälkeen, cm', .5, 4)}${err()}<div class="row">${btn('jh0', 'Tallenna lähtökorkeus', 'm', `data-id="${f.id}"`)}${d.eh0 ? btn('jeh0', 'Peru', 'l', `data-id="${f.id}"`) : ''}</div></div>`
   : `<div class="stack">${starterSaved(f)}${stepper('h', 'Korkeus nyt, cm', .5, f.checks.at(-1)?.h ?? f.h0)}${f.h0 ? `<div><p class="t">Pinta</p>${chips('surf', [[0, 'Kupera'], [1, 'Tasainen'], [2, 'Painunut']], v => d.surf === v)}<p class="s hint">${SURF[d.surf]}</p></div><div><p class="t">Kuplat</p>${chips('bub', [[0, 'Vähän'], [1, 'Runsaasti']], v => d.bub === v)}<p class="s hint">${BUB[d.bub]}</p></div>` : ''}${err()}<div class="row">${btn('jcheck', 'Tallenna mittaus', 'm', `data-id="${f.id}"`)}${f.checks.length ? btn('jundo', 'Poista viimeisin mittaus', 'l', `data-id="${f.id}"`) : ''}</div></div>`;
@@ -480,7 +480,7 @@ const A = {
   },
   ripe(e) { save({ ...recs[e.dataset.id], ripe: Date.now() }); render(true); scrollTo(0, 0); },
   fdrop(e) { twice(e, () => { const b = active(), id = e.dataset.id; if (b?.feedId === id && L.phase(b) === 'starter') { const { feedId, ...r } = b, { feed, ...t } = b.t; save({ ...r, t }, true); } drop(id); }); },
-  jh0(e) { const h = num(d.h0); if (bad(h, .5, 40, mH)) return; d.h0 = ''; d.eh0 = false; save({ ...recs[e.dataset.id], h0: h }); render(true); done(`Lähtökorkeus ${fi(h)} cm tallennettu`); },
+  jh0(e) { const h = num(d.h0); if (bad(h, .5, 40, mH)) return; const f = recs[e.dataset.id]; d.h0 = ''; d.eh0 = false; save({ ...f, h0: h, ...(f.h0 ? {} : { h0At: Date.now() }) }); render(true); done(`Lähtökorkeus ${fi(h)} cm tallennettu`); },
   jeh0(e) { d.eh0 = !d.eh0; d.err = ''; d.h0 = d.eh0 ? fi(recs[e.dataset.id].h0) : ''; render(true); },
   jcheck(e) { const h = num(d.h), f = recs[e.dataset.id]; if (bad(h, .5, 60, mH)) return; d.h = ''; save({ ...f, checks: [...f.checks, { t: Date.now(), h, surf: d.surf, bub: d.bub }] }); render(true); done(`Mittaus ${fi(h)} cm tallennettu`); scrollTo({ top: 0, behavior: 'smooth' }); },
   jundo(e) { const f = recs[e.dataset.id]; save({ ...f, checks: f.checks.slice(0, -1) }); done('Mittaus poistettu'); },
