@@ -168,3 +168,10 @@ T('omat ruokintamitat: aika jauhojen ja juuren suhteesta, grammat säilyvät', (
   assert.deepEqual(L.amounts({ ...R, feed: [30, 60, 75], ratio: 2.5 }).feed, [30, 60, 75]); for (const bad of [[0, 1, 1], [1, 2], [null, 5, 5], 'x', undefined]) assert.equal(L.ownFeed(bad), null);
   assert.ok(!L.ratioTable({ temp: 22, to: n + 21 * H, now: n, own: 8 }).some(x => x.own && x.best)); assert.equal(L.ratioTable({ temp: 22, at: n, now: n, own: null }).length, L.RATIOS.length);
 });
+T('juuren kuva: nousee arvion mukaan ja noudattaa mittauksia', () => {
+  const t = +new Date(2026, 0, 10, 12), f = { fedAt: t, h0: 4, temp: 25, ratio: 1, pace: 1, checks: [] }, lv = (x, h) => L.starterLevel(x, t + h * H);
+  assert.equal(lv(f, 0).r, 1); assert.ok(lv(f, 1).r < lv(f, 2).r && lv(f, 2).r < lv(f, 3).r); assert.ok(Math.abs(lv(f, 4).r - 2) < .01 && lv(f, 9).r <= 2); assert.ok(lv({ ...f, h0: null }, 2).r > 1);
+  const m = { ...f, checks: [{ t: t + 2 * H, h: 6, surf: 0, bub: 1 }] }; assert.deepEqual(lv(m, 2), { r: 1.5, est: false }); assert.ok(lv(m, 2.5).r > 1.5 && lv(m, 2.5).est);
+  const d = { ...f, checks: [{ t: t + 4 * H, h: 9, surf: 0, bub: 1 }] }; assert.deepEqual(lv(d, 5), { r: 2.25, est: false });
+  assert.equal(lv({ ...f, checks: [{ t: t + 3 * H, h: 7, surf: 0, bub: 1 }, { t: t + 5 * H, h: 5, surf: 2, bub: 0 }] }, 6).r, 1.25); assert.equal(lv({ ...f, ripe: t + 3 * H }, 3.1).r, 2);
+});

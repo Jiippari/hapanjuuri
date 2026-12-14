@@ -174,6 +174,14 @@ export function phase(b) {
   if (t.wet) return 'rest';
   return t.feed || b.skipFeed ? 'starter' : 'feed';
 }
+// Juuren korkeus kuvaan lähtökorkeuden kerrannaisena. Mittausten välissä korkeus arvioidaan samalla nousukäyrällä kuin valmistumisaika.
+export function starterLevel(f, now) {
+  const l = f.checks.at(-1), m = l && f.h0 ? l.h / f.h0 : 1, j = judgeStarter(f, now);
+  if (f.ripe) return { r: Math.max(2, m), est: m < 2 };
+  if (l && (j.stop || m >= 2 || now - l.t < 10 * M)) return { r: m, est: false };
+  const t0 = l ? l.t : f.fedAt, s0 = Math.sqrt(clamp(m - 1, 0, 1)), q = clamp((now - t0) / Math.max(M, j.end - t0), 0, 1);
+  return { r: Math.max(m, 1 + (s0 + (1 - s0) * q) ** 2), est: true };
+}
 export function judgeStarter(f, now) {
   const l = f.checks.at(-1), hrs = starterH(tempOf(f), f.ratio, f.pace);
   if (f.ripe) { const past = now - f.ripe > Math.max(2, hrs * .35) * H; return past ? { end: f.ripe, next: f.ripe, ready: false, stop: true, big: '', h: 'Juuren huippu on jo ohi', p: 'Jos juuri on alkanut laskea, ruoki se uudelleen ennen leivontaa.' } : { end: f.ripe, next: f.ripe, ready: true, stop: true, big: '', h: 'Juuri on valmis', p: 'Tee taikina nyt, kun juuri on voimakkaimmillaan.' }; }

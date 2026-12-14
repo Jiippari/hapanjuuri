@@ -95,11 +95,13 @@ dl{margin:0}dt{font-weight:700;border-top:1.5px solid var(--line);padding-top:10
 .prog{display:flex;gap:4px;margin:0 0 14px}.prog i{flex:1;height:7px;border-radius:4px;background:var(--ink);opacity:.2}.prog i.on{opacity:1}
 .meter{height:12px;border-radius:6px;background:light-dark(#2a170b33,#fdf0d533);overflow:hidden;margin:4px 0 12px}.meter i{display:block;height:100%;background:var(--ink)}
 .mixb{margin:16px 0}.gr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:4px 0 10px}.gr b{display:block;font-size:26px;line-height:1.15;font-variant-numeric:tabular-nums}
-.jar svg{width:100%;max-height:230px;display:block}
+.jar svg{width:100%;max-height:230px;display:block}.now .jar{margin:6px 0 8px}.now .jar+.s{margin:0 0 12px}
 .eh{display:flex;justify-content:space-between;gap:12px;margin-bottom:10px}.eh h2{margin-bottom:2px}.sc{font-size:26px;line-height:1.1;flex:none}
 .ph{width:100%;max-height:340px;object-fit:cover;border-radius:10px;display:block;margin:0 0 12px;background:var(--line)}
 
 .toast{position:fixed;inset:calc(12px + env(safe-area-inset-top,0px)) 12px auto;z-index:9;max-width:560px;margin:auto;background:var(--red);color:light-dark(#fff,#2a170b);padding:14px 16px;border-radius:10px;font-weight:600;font-size:19px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.toast.ok{inset:auto 12px calc(84px + env(safe-area-inset-bottom,0px));justify-content:center;background:var(--btn);color:var(--btnt);font-size:17px}
+.saved{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px 4px}.saved p{margin:0 0 6px}
 .toast button{color:inherit;border-color:currentColor;flex:none}
 .install{max-width:680px;margin:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 0}.install button{width:100%}.install ol{margin-top:10px}
 @media(min-width:760px){body{padding-bottom:0}nav{position:sticky;inset:0 0 auto}nav div{max-width:680px}nav a{flex-direction:row;gap:8px;font-size:16px;min-height:56px;border-top:0;border-bottom:4px solid transparent}}

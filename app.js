@@ -18,7 +18,7 @@ const jf = { mode: 'now', ratio: 2, to: '', need: '', temp: '', os: '', ow: '', 
 // Aiempi versio tallensi vain täysjyvän osuuden ja lajin
 if (!Array.isArray(form.mix)) { const p = num(form.wg), n = String(form.wgn || ''); form.mix = p > 0 ? [{ k: /ohra/i.test(n) ? 'barley' : /kaura/i.test(n) ? 'oat' : /ruis/i.test(n) ? 'rye' : /spel/i.test(n) ? 'spelt' : /graham/i.test(n) ? 'graham' : 'wwheat', p }] : []; delete form.wg; delete form.wgn; }
 if (!Array.isArray(form.add)) form.add = [];
-const d = { h: '', h0: '', core: '', surf: 0, bub: 1, s: [false, false, false], ft: '', sym: [], rate: null, url: '', err: '', rf: 'all', ot: '', tab: 'vaihe', open: {}, vf: null, nr: LS.get('hj-draft', null) };
+const d = { h: '', h0: '', eh0: false, core: '', surf: 0, bub: 1, s: [false, false, false], ft: '', sym: [], rate: null, url: '', err: '', rf: 'all', ot: '', tab: 'vaihe', open: {}, vf: null, nr: LS.get('hj-draft', null) };
 let live = null, sensors = [], lists = [], alarmInfo = '', synced = '';
 
 const all = k => Object.values(recs).filter(r => r.kind === k && !r.del);
@@ -96,6 +96,8 @@ async function means() {
 /* ---------- Ilmoitus apin ollessa auki ---------- */
 let seen = Date.now(), armed = [];
 function ring() { const now = Date.now(), hit = armed.filter(a => a.at > seen && a.at <= now); seen = now; armed = wanted(); if (hit.length) { toast(hit.map(a => a.msg).join('. ')); navigator.vibrate?.([300, 150, 300]); } }
+let doneT; // Lyhyt vahvistus tallennuksesta. Näkyy alareunassa, jotta se ei peitä ylhäällä olevaa hälytystä.
+function done(t) { const e = $('#done'); e.textContent = '✓ ' + t; e.hidden = false; clearTimeout(doneT); doneT = setTimeout(() => { e.hidden = true; }, 3500); }
 function toast(t) { const e = $('#toast'); e.innerHTML = `<span>${esc(t)}</span><button data-a="hush">Selvä</button>`; e.hidden = false; }
 // Näyttö pysyy päällä kaikilla sivuilla, kun leivonta on käynnissä. Yön yli kestävän jääkaappivaiheen ajan se saa sammua.
 let lock = null, asking = false, denied = '';
@@ -120,6 +122,11 @@ function jar(h0, h, marks, sag) {
   let b = ''; for (let i = 0; i < n; i++) b += `<circle cx="${42 + (i * 61) % 146}" cy="${304 - (i * 37) % Math.max(20, 312 - dy - 26)}" r="${3 + (i * 7) % 6}" fill="var(--dough2)"/>`;
   return `<svg viewBox="0 0 340 330" role="img" aria-label="Astia, jossa pinnan korkeus ja tavoite"><ellipse cx="116" cy="316" rx="104" ry="9" fill="#00000026"/><path d="M28 ${dy}Q115 ${dy + c * 2} 202 ${dy}V300q0 12-12 12H40q-12 0-12-12z" fill="var(--dough)"/><path d="M176 ${dy + c * .5}L202 ${dy}V300q0 12-12 12H176z" fill="var(--dough2)"/>${b}<path d="M22 14V302q0 16 16 16H192q16 0 16-16V14" fill="var(--glass)" fill-opacity=".35" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/><path d="M40 34V270" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".75"/><rect x="17" y="${y(h0) - 4}" width="196" height="8" rx="4" fill="var(--red)"/><text x="222" y="${y(h0) + 6}" font-size="17" fill="var(--ink)">Alku</text>`
     + marks.map(([m, t]) => `<path d="M17 ${y(h0 * m)}H213" stroke="var(--ink)" stroke-width="3" stroke-dasharray="7 7"/><text x="222" y="${y(h0 * m) + 6}" font-size="17" font-weight="700" fill="var(--ink)">${esc(t)}</text>`).join('') + '</svg>';
+}
+// Juuren kehitys: pinta nousee arvion mukaan ja korjaantuu mittauksista
+function starterPic(f, now) {
+  const { r, est } = L.starterLevel(f, now), h0 = f.h0 || 4, l = f.checks.at(-1), pr = Math.round((r - 1) * 20) * 5;
+  return `<div class="jar">${jar(h0, h0 * r, [[2, 'Tuplana']], l?.surf === 2)}</div><p class="s hint">${f.ripe && est ? `Merkitsit juuren valmiiksi ${klo(f.ripe, now)}.` : est ? `Kuva on arvio: ${pr < 5 ? 'nousu on vasta alussa' : `juuri on noussut noin ${pr} %`}.${l ? ` Mitattu viimeksi ${klo(l.t, now)}.` : ' Mittaus tarkentaa sitä.'}` : `Mitattu ${klo(l.t, now)}: ${times(f, l)}.`}</p>`;
 }
 /* ---------- Rakennuspalat ---------- */
 const btn = (a, t, c = '', x = '') => `<button class="${c}" data-a="${a}" ${x}>${t}</button>`;
@@ -210,7 +217,15 @@ const PH = [['feed', 'Juuri'], ['starter', 'Sekoitus'], ['rest', 'Lepo ja suola'
 const SURF = ['Keskeltä hieman koholla. Juuri nousee vielä.', 'Suora reunasta reunaan. Juuri on huipussa tai lähellä sitä.', 'Keskellä on kuoppa. Huippu on ohi.'];
 const BUB = ['Vain yksittäisiä pieniä kuplia, tiivistä kuin tahna.', 'Kuplia joka puolella, myös pohjalla. Vaahtomaista.'];
 const SIGNS = [[0, 'Pinnalla kuplia'], [1, 'Hyllyy ravistettaessa'], [2, 'Reunat kaartuvat alas']];
-const starterForm = f => `<div class="stack"><p class="s">Laita kuminauha pinnan kohdalle heti ruokinnan jälkeen. Mittaus tarkentaa arviota.</p>${f.h0 ? stepper('h', 'Korkeus nyt, cm', .5, f.checks.at(-1)?.h ?? f.h0) : stepper('h0', 'Korkeus heti ruokinnan jälkeen, cm', .5, 4)}${f.h0 ? `<div><p class="t">Pinta</p>${chips('surf', [[0, 'Kupera'], [1, 'Tasainen'], [2, 'Painunut']], v => d.surf === v)}<p class="s hint">${SURF[d.surf]}</p></div><div><p class="t">Kuplat</p>${chips('bub', [[0, 'Vähän'], [1, 'Runsaasti']], v => d.bub === v)}<p class="s hint">${BUB[d.bub]}</p></div>` : ''}${err()}<div class="row">${btn(f.h0 ? 'jcheck' : 'jh0', 'Tallenna', 'm', `data-id="${f.id}"`)}${f.checks.length ? btn('jundo', 'Poista viimeisin mittaus', 'l', `data-id="${f.id}"`) : ''}</div></div>`;
+const times = (f, c) => `${fi(c.h)} cm, ${fi(c.h / f.h0)}-kertainen`;
+// Otsikko kertoo tallennetun tiedon myös silloin, kun osio on kiinni
+const starterT = f => 'Mittaa juuren nousu' + (f.h0 ? `<small>${f.checks.length ? `Viimeksi ${times(f, f.checks.at(-1))}` : `Lähtökorkeus ${fi(f.h0)} cm tallennettu`}</small>` : '');
+function starterSaved(f) {
+  const a = wanted().find(x => x.k === 'jcheck');
+  return `<div class="saved"><p><b>✓ Lähtökorkeus ${fi(f.h0)} cm on tallennettu</b></p><p>Juuri on tuplaantunut, kun korkeus on ${fi(f.h0 * 2)} cm.${a ? ` Mittaa seuraavan kerran ${klo(a.at)}.${ha.status === 'on' && set.list ? ' Saat siitä muistutuksen.' : ''}` : ''}</p>${f.checks.length ? `<ul class="ing">${f.checks.map(c => `<li><span>${cap(klo(c.t))}</span><b>${times(f, c)}</b></li>`).join('')}</ul>` : ''}${btn('jeh0', 'Korjaa lähtökorkeus', 'l', `data-id="${f.id}"`)}</div>`;
+}
+const starterForm = f => !f.h0 || d.eh0 ? `<div class="stack"><p class="s">Laita kuminauha pinnan kohdalle heti ruokinnan jälkeen. Mittaus tarkentaa arviota.</p>${stepper('h0', 'Korkeus heti ruokinnan jälkeen, cm', .5, 4)}${err()}<div class="row">${btn('jh0', 'Tallenna lähtökorkeus', 'm', `data-id="${f.id}"`)}${d.eh0 ? btn('jeh0', 'Peru', 'l', `data-id="${f.id}"`) : ''}</div></div>`
+  : `<div class="stack">${starterSaved(f)}${stepper('h', 'Korkeus nyt, cm', .5, f.checks.at(-1)?.h ?? f.h0)}${f.h0 ? `<div><p class="t">Pinta</p>${chips('surf', [[0, 'Kupera'], [1, 'Tasainen'], [2, 'Painunut']], v => d.surf === v)}<p class="s hint">${SURF[d.surf]}</p></div><div><p class="t">Kuplat</p>${chips('bub', [[0, 'Vähän'], [1, 'Runsaasti']], v => d.bub === v)}<p class="s hint">${BUB[d.bub]}</p></div>` : ''}${err()}<div class="row">${btn('jcheck', 'Tallenna mittaus', 'm', `data-id="${f.id}"`)}${f.checks.length ? btn('jundo', 'Poista viimeisin mittaus', 'l', `data-id="${f.id}"`) : ''}</div></div>`;
 function vTyo(b, now) {
   const f = feedOf(b), ph = L.phase(b), am = L.amounts(b.recipe), fw = L.forward(b, now, f, pace()), T = b.t, K = L.kind(b), rolls = !!K.rolls, one = rolls ? 'Sämpylät' : 'Leipä', n = PH.findIndex(x => x[0] === (ph === 'chill' || ph === 'bench' ? 'shape' : ph));
   const go = (a, t, strong = true) => btn(a, t, 'go ' + (strong ? 'm' : '')), tip = recOf(b.recipe.rid)?.tip, title = esc(b.recipe.name || K.n);
@@ -229,7 +244,7 @@ function vTyo(b, now) {
     const wt = b.plan.feed - now > 5 * M; o = { h: wt ? 'Odota ruokinta-aikaa' : 'Ruoki juuri', big: wt ? klo(b.plan.feed, now) : '', p: `${g(am.feed[0])} juurta, ${g(am.feed[1])} vettä ja ${g(am.feed[2])} vehnäjauhoja.`, act: go('feed', 'Ruokin juuren', !wt) + btn('mixed', 'Taikina on jo sekoitettu', 'l') };
   } else if (ph === 'starter') {
     if (b.skipFeed || !f) { const wt = fw.at.wet - now > 5 * M; o = { h: wt ? 'Taikinan aika lähestyy' : 'Sekoita taikina', big: wt ? klo(fw.at.wet, now) : '', p: 'Juuren pitää olla kupliva ja vähintään tuplaantunut. Älä lisää vielä suolaa.', act: go('wet', 'Taikina on sekoitettu') }; }
-    else { const j = L.judgeStarter(f, now); o = { ...j, big: j.big || (j.ready || j.check || j.stop ? '' : dur(j.end - now)), act: go('wet', 'Taikina on sekoitettu', j.ready || !!j.check) }; extra += fold('jm', 'Mittaa juuren nousu', starterForm(f)); }
+    else { const j = L.judgeStarter(f, now); o = { ...j, big: j.big || (j.ready || j.check || j.stop ? '' : dur(j.end - now)), pic: starterPic(f, now), act: go('wet', 'Taikina on sekoitettu', j.ready || !!j.check) }; extra += fold('jm', starterT(f), starterForm(f)); }
   } else if (ph === 'rest') {
     const w = T.wet + L.AUTO - now; o = w > M ? { h: 'Taikina lepää', big: dur(w), p: `Lisää suola ${klo(T.wet + L.AUTO, now)}. Pidä taikina peitettynä.`, act: go('mix', 'Lisäsin suolan', false) } : { h: 'Lisää suola', p: 'Lepo on täynnä.', act: go('mix', 'Lisäsin suolan') };
   } else if (ph === 'bulk') {
@@ -266,7 +281,7 @@ function vTyo(b, now) {
     o = T.cut ? { h: 'Miltä maistui?', p: 'Arvio auttaa seuraavaa leivontaa.', act: go('rate', rolls ? 'Arvioi sämpylät' : 'Arvioi leipä') } : left > 0 ? { h: rolls ? 'Anna jäähtyä' : 'Älä leikkaa vielä', big: dur(left), p: `Valmista ${klo(T.out + K.cool, now)}.`, act: go('cut', ate, false) } : { h: rolls ? 'Nyt saa maistaa' : 'Nyt saa leikata', p: `Jäähtynyt ${dur(now - T.out)}.`, act: go('cut', ate) };
   }
   const S = stepsOf(b.recipe, { target: b.target, proof: b.proof }).filter(x => x.p === ph), mm = b.more?.f === ph && b.more.at > now ? b.more.at : 0;
-  return page(title, tab + `<section class="card now"><div class="prog" aria-hidden="true">${PH.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div><p class="ph1">Vaihe ${n + 1}/${PH.length}: ${PH[n][1]}</p><h2>${o.h}</h2>${o.big ? `<div class="big">${o.big}</div>` : ''}<p>${o.p || ''}</p>${o.act}</section>`
+  return page(title, tab + `<section class="card now"><div class="prog" aria-hidden="true">${PH.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div><p class="ph1">Vaihe ${n + 1}/${PH.length}: ${PH[n][1]}</p><h2>${o.h}</h2>${o.big ? `<div class="big">${o.big}</div>` : ''}${o.pic || ''}<p>${o.p || ''}</p>${o.act}</section>`
     + more + (ph === 'starter' ? card('Taikinaan', lines(am)) : '') + (S.length ? card('Näin teet', S.map(x => `${S.length > 1 ? `<h3>${x.n}</h3>` : ''}${ul(x.t)}`).join('')) : '')
     + (tip && n < 6 ? fold('tip', 'Huomaa tässä reseptissä', `<p class="pre">${esc(tip)}</p>`, true) : '')
     + (ph === 'bulk' || ph === 'proof' ? fold('lisa', mm ? `Muistutus ${klo(mm, now)}` : 'Anna lisäaikaa', `<p>${mm ? `Muistutus tulee <b>${klo(mm, now)}</b>. Napit lisäävät siihen aikaa.` : 'Saat muistutuksen, kun aika on täynnä.'}</p><div class="row">${[15, 30, 60].map(x => btn('more', (mm ? '+' : '') + x + ' min', '', `data-by="${x}"`)).join('')}${mm ? btn('nomore', 'Poista muistutus', 'l') : ''}</div>`, !!mm) : '')
@@ -294,10 +309,10 @@ function vJuuri(now) {
   const f = curFeed(), on = fresh(), j = on && L.judgeStarter(f, now), old = feeds().filter(x => x.ripe || x.checks.length).slice(0, 8);
   let state;
   if (on) {
-    const e = j.end, q = Math.round(clamp((now - f.fedAt) / Math.max(1, e - f.fedAt), 0, 1) * 100), wait = !j.ready && !j.check && !j.stop;
-    state = `<section class="card now"><p class="ph1">Ruokittu ${klo(f.fedAt, now)}, ${feedT(f)}, ${fi(f.tempAvg ?? f.temp)} °C</p><h2>${wait ? 'Leivontavalmis noin' : j.h}</h2>${wait ? `<div class="big">${klo(r10(e), now)}</div>` : ''}<div class="meter" role="img" aria-label="Arvioidusta nousuajasta on kulunut ${q} %"><i style="width:${q}%"></i></div><p>${wait ? `${dur(Math.max(M, r5(e - now)))} jäljellä. Arvio voi heittää tunnin tai pari.` : j.p}</p>${j.ready ? link('leivo', 'Siirry leivontaan', 'b m go') : btn('ripe', 'Juuri on nyt valmis', 'go ' + (j.check ? 'm' : ''), `data-id="${f.id}"`)}${j.ready ? '' : '<p class="s hint">Paina, kun juuri on tuplaantunut ja täynnä kuplia. Appi oppii siitä juuresi tahdin.</p>'}${!j.ready && !active() ? link('leivo', 'Suunnittele leivonta tämän mukaan', 'lk') : ''}</section>`;
+    const e = j.end, wait = !j.ready && !j.check && !j.stop;
+    state = `<section class="card now"><p class="ph1">Ruokittu ${klo(f.fedAt, now)}, ${feedT(f)}, ${fi(f.tempAvg ?? f.temp)} °C</p><h2>${wait ? 'Leivontavalmis noin' : j.h}</h2>${wait ? `<div class="big">${klo(r10(e), now)}</div>` : ''}${starterPic(f, now)}<p>${wait ? `${dur(Math.max(M, r5(e - now)))} jäljellä. Arvio voi heittää tunnin tai pari.` : j.p}</p>${j.ready ? link('leivo', 'Siirry leivontaan', 'b m go') : btn('ripe', 'Juuri on nyt valmis', 'go ' + (j.check ? 'm' : ''), `data-id="${f.id}"`)}${j.ready ? '' : '<p class="s hint">Paina, kun juuri on tuplaantunut ja täynnä kuplia. Appi oppii siitä juuresi tahdin.</p>'}${!j.ready && !active() ? link('leivo', 'Suunnittele leivonta tämän mukaan', 'lk') : ''}</section>`;
   } else state = f ? card('', `<h2>Juuri lepää</h2><p>Ruokittu viimeksi ${klo(f.fedAt, now)}, ${dur(Math.round((now - f.fedAt) / H) * H)} sitten.${f.usedAt ? ' Siitä on tehty taikina.' : ''}${+set.every ? ` Seuraava ruokinta ${klo(f.fedAt + set.every * H, now)}.` : ''}</p>`) : '';
-  return page('Juuri', state + (on ? fold('mj', 'Mittaa juuren nousu', starterForm(f)) + fold('jp', 'Ruoki uudelleen', feedPlan(now)) + `<div class="acts">${btn('fdrop', 'Poista tämä ruokinta', 'l', `data-id="${f.id}"`)}</div>` : card('Ruokinta', feedPlan(now)))
+  return page('Juuri', state + (on ? fold('mj', starterT(f), starterForm(f)) + fold('jp', 'Ruoki uudelleen', feedPlan(now)) + `<div class="acts">${btn('fdrop', 'Poista tämä ruokinta', 'l', `data-id="${f.id}"`)}</div>` : card('Ruokinta', feedPlan(now)))
     + '<h2 class="sec">Juuren hoito</h2>' + CARE.map(([k, t, c]) => fold('c-' + k, t, Array.isArray(c) ? ul(c) : `<dl>${Object.entries(c).map(([x, y]) => `<dt>${x}</dt><dd>${y}</dd>`).join('')}</dl>`)).join('')
     + fold('jm1', 'Muistutus säännöllisestä ruokinnasta', `<label>Muistuta ruokinnasta<select id="s-every" data-set="every">${[[0, 'Ei muistutusta'], [12, '12 tunnin välein'], [24, 'Joka päivä'], [72, '3 päivän välein'], [168, 'Kerran viikossa (jääkaappi)']].map(([v, t]) => `<option value="${v}" ${+set.every === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`)
     + (old.length ? fold('jh', 'Aiemmat ruokinnat', `<ul class="ing">${old.map(x => `<li><span>${pvm(x.fedAt)}, ${feedT(x)}<small>${fi(x.tempAvg ?? x.temp)} °C</small></span><b>${x.ripe ? 'valmis ' + dur(x.ripe - x.fedAt) : fi(peak(x) ?? 1) + '-kertainen'}</b></li>`).join('')}</ul>`) : ''));
@@ -432,9 +447,9 @@ const A = {
   feed() { const b = active(), f = newFeed({ ratio: b.recipe.ratio, ...(L.ownFeed(b.recipe.feed) && { mix: b.recipe.feed }) }); jf.remind = null; saveJ(); save(f, true); stamp('feed', { feedId: f.id }); },
   wet() { const b = active(), f = feedOf(b) || fresh(); if (f) save({ ...f, usedAt: Date.now() }, true); stamp('wet', { starterPeak: peak(f), usedFeed: f?.id ?? null }); },
   mix() { const b = active(); d.s = [false, false, false]; stamp('mix', live != null && !b.fixed ? { temp: live } : {}); },
-  dh0() { const h = num(d.h0); if (bad(h, 1, 60, mH)) return; d.h0 = ''; save({ ...active(), h0: h }); render(true); },
-  dcheck() { const h = num(d.h), b = active(); if (bad(h, .5, 90, mH)) return; d.h = ''; save({ ...b, readings: [...b.readings, { t: Date.now(), h, s: [...d.s] }] }); render(true); scrollTo({ top: 0, behavior: 'smooth' }); },
-  dundo() { const b = active(); save({ ...b, readings: b.readings.slice(0, -1) }); },
+  dh0() { const h = num(d.h0); if (bad(h, 1, 60, mH)) return; d.h0 = ''; save({ ...active(), h0: h }); render(true); done(`Lähtökorkeus ${fi(h)} cm tallennettu`); },
+  dcheck() { const h = num(d.h), b = active(); if (bad(h, .5, 90, mH)) return; d.h = ''; save({ ...b, readings: [...b.readings, { t: Date.now(), h, s: [...d.s] }] }); render(true); done(`Mittaus ${fi(h)} cm tallennettu`); scrollTo({ top: 0, behavior: 'smooth' }); },
+  dundo() { const b = active(); save({ ...b, readings: b.readings.slice(0, -1) }); done('Mittaus poistettu'); },
   goal(e) { const b = active(); save({ ...b, target: clamp(b.target + +e.dataset.by, 20, 120) }); },
   fold() { const b = active(); save({ ...b, t: { ...b.t, fold: [...b.t.fold, Date.now()] } }); },
   more(e) { const b = active(); d.open.lisa = true; save({ ...b, more: L.addMore(b, +e.dataset.by, Date.now()) }); render(true); }, nomore() { const { more, ...b } = active(); save(b); render(true); },
@@ -451,7 +466,7 @@ const A = {
   dropbake(e) { twice(e, () => { if (d.rate?.id === e.dataset.id) d.rate = null; d.tab = 'vaihe'; drop(e.dataset.id); scrollTo(0, 0); }); },
   // Juuri
   jmode(e) { jf.mode = e.dataset.v; jbest(); saveJ(); render(true); }, jratio(e) { const v = e.dataset.v; if (v === 'own') { ownStart(L.feedMix(jneed(), +jf.ratio || 1)); jf.ratio = v; } else jf.ratio = +v; saveJ(); render(true); },
-  jremind(e) { jf.remind = { at: +e.dataset.at, ...jpick() }; saveJ(); later(); render(true); }, jnoremind() { jf.remind = null; saveJ(); later(); render(true); },
+  jremind(e) { jf.remind = { at: +e.dataset.at, ...jpick() }; saveJ(); later(); render(true); done(`Muistutus asetettu ${klo(jf.remind.at)}`); }, jnoremind() { jf.remind = null; saveJ(); later(); render(true); },
   jfeed() {
     const now = Date.now(); if (jf.mode === 'now' && d.ft.trim() && !L.hhmm(d.ft)) { d.err = mT; return render(true); }
     const fedAt = jf.mode === 'now' ? jfed(now) : now, f = newFeed({ fedAt, ...jpick(), temp: jtemp(), fixed: num(jf.temp) != null }), b = active();
@@ -461,9 +476,10 @@ const A = {
   },
   ripe(e) { save({ ...recs[e.dataset.id], ripe: Date.now() }); render(true); scrollTo(0, 0); },
   fdrop(e) { twice(e, () => { const b = active(), id = e.dataset.id; if (b?.feedId === id && L.phase(b) === 'starter') { const { feedId, ...r } = b, { feed, ...t } = b.t; save({ ...r, t }, true); } drop(id); }); },
-  jh0(e) { const h = num(d.h0); if (bad(h, .5, 40, mH)) return; d.h0 = ''; save({ ...recs[e.dataset.id], h0: h }); render(true); },
-  jcheck(e) { const h = num(d.h), f = recs[e.dataset.id]; if (bad(h, .5, 60, mH)) return; d.h = ''; save({ ...f, checks: [...f.checks, { t: Date.now(), h, surf: d.surf, bub: d.bub }] }); render(true); scrollTo({ top: 0, behavior: 'smooth' }); },
-  jundo(e) { const f = recs[e.dataset.id]; save({ ...f, checks: f.checks.slice(0, -1) }); },
+  jh0(e) { const h = num(d.h0); if (bad(h, .5, 40, mH)) return; d.h0 = ''; d.eh0 = false; save({ ...recs[e.dataset.id], h0: h }); render(true); done(`Lähtökorkeus ${fi(h)} cm tallennettu`); },
+  jeh0(e) { d.eh0 = !d.eh0; d.err = ''; d.h0 = d.eh0 ? fi(recs[e.dataset.id].h0) : ''; render(true); },
+  jcheck(e) { const h = num(d.h), f = recs[e.dataset.id]; if (bad(h, .5, 60, mH)) return; d.h = ''; save({ ...f, checks: [...f.checks, { t: Date.now(), h, surf: d.surf, bub: d.bub }] }); render(true); done(`Mittaus ${fi(h)} cm tallennettu`); scrollTo({ top: 0, behavior: 'smooth' }); },
+  jundo(e) { const f = recs[e.dataset.id]; save({ ...f, checks: f.checks.slice(0, -1) }); done('Mittaus poistettu'); },
   // Reseptit
   rf(e) { d.rf = e.dataset.v; render(true); }, ot(e) { d.ot = e.dataset.v; render(true); },
   cnt(e) { const k = e.dataset.k, F = tgt(), rolls = k === 'pieces', was = num(F[k]) || (rolls ? 12 : 1), n = clamp(was + +e.dataset.by, 1, rolls ? 60 : 6); if (rolls) Object.assign(F, L.resize(num(F.flour) || 500, was, n, F.per)); t1(k, n); },
@@ -481,12 +497,12 @@ const A = {
     const r = d.nr, z = v => num(v) ?? 0, G = { n: r.n.trim(), type: r.type, count: Math.round(z(r.count)), white: z(r.white), water: z(r.water), starter: z(r.starter), salt: z(r.salt), target: z(r.target), mix: r.mix.map(x => ({ k: x.k, p: z(x.p) })).filter(x => x.p > 0), add: r.add.map(x => ({ n: x.n.trim(), p: z(x.p) })).filter(x => x.p > 0 && x.n), note: r.note.trim() }, o = fromGrams(G);
     d.err = !G.n ? 'Anna reseptille nimi.' : G.count < 1 || G.count > 60 ? 'Tarkista kappalemäärä.' : !o || o.flour < 50 ? 'Anna jauhojen määrä grammoina.' : G.water <= 0 ? 'Anna veden määrä grammoina.' : G.starter <= 0 ? 'Anna juuren määrä grammoina.' : [G.white, G.salt].some(v => v < 0) || o.hyd > 150 || o.st > 150 || o.salt > 10 ? 'Jokin määrä näyttää väärältä. Tarkista vesi, juuri ja suola.' : G.target && (G.target < 20 || G.target > 120) ? 'Anna nousutavoite väliltä 20–120 % tai jätä se tyhjäksi.' : '';
     if (d.err) return render(true);
-    const id = r.id || newId(), old = recs[id]; d.nr = null; d.vf = null; draft(); save({ id, kind: 'recipe', ...(old?.oven && { oven: old.oven }), ...o }, true); if (form.rid === id) { Object.assign(form, fromRec(recOf(id))); saveF(); } nav('resepti-' + id);
+    const id = r.id || newId(), old = recs[id]; d.nr = null; d.vf = null; draft(); save({ id, kind: 'recipe', ...(old?.oven && { oven: old.oven }), ...o }, true); if (form.rid === id) { Object.assign(form, fromRec(recOf(id))); saveF(); } nav('resepti-' + id); done('Resepti tallennettu');
   },
   // Päiväkirja
   rate(e) { const b = recs[e.dataset.id] || active(); if (!b) return; d.err = ''; d.rate = { id: b.id, score: b.score || 0, crumb: b.crumb || '', crust: b.crust || '', extra: b.extra || [], note: b.note || '' }; nav('paivakirja'); },
   score(e) { d.rate.score = +e.dataset.v; render(true); }, crumb(e) { d.rate.crumb = e.dataset.v; render(true); }, crust(e) { d.rate.crust = e.dataset.v; render(true); }, extra(e) { d.rate.extra = tog(d.rate.extra, e.dataset.v); render(true); },
-  saverate() { const r = d.rate, b = recs[r.id]; if (!r.score || !r.crumb || !r.crust) { d.err = 'Valitse arvosana, sisus ja kuori.'; return render(true); } d.err = ''; d.rate = null; const { id, ...x } = r; save({ ...b, ...x, note: r.note.trim(), ratedAt: b.ratedAt || Date.now() }); render(true); scrollTo(0, 0); },
+  saverate() { const r = d.rate, b = recs[r.id]; if (!r.score || !r.crumb || !r.crust) { d.err = 'Valitse arvosana, sisus ja kuori.'; return render(true); } d.err = ''; d.rate = null; const { id, ...x } = r; save({ ...b, ...x, note: r.note.trim(), ratedAt: b.ratedAt || Date.now() }); render(true); scrollTo(0, 0); done('Arvio tallennettu'); },
   norate() { d.rate = null; d.err = ''; render(true); }, sym(e) { d.sym = tog(d.sym, e.dataset.v); render(true); },
   // Asetukset
   login() { try { ha.login(d.url || ha.conf?.url || ''); } catch { d.err = 'Anna osoite, joka alkaa https://.'; render(true); } },
@@ -539,7 +555,7 @@ document.addEventListener('change', async e => {
 // Omien mittojen kentässä uusi luku korvaa vanhan
 app.addEventListener('focusin', e => { const x = e.target; if (x.closest('.f3')) setTimeout(() => { if (document.activeElement === x) x.select(); }, 30); });
 app.addEventListener('focusout', () => setTimeout(() => render(), 80));
-addEventListener('hashchange', () => { d.err = d.ot = ''; d.h = d.h0 = ''; if (view() !== 'resepti') d.vf = null; if (view() !== 'paivakirja') d.rate = null; render(true); scrollTo(0, 0); });
+addEventListener('hashchange', () => { d.err = d.ot = ''; d.h = d.h0 = ''; d.eh0 = false; if (view() !== 'resepti') d.vf = null; if (view() !== 'paivakirja') d.rate = null; render(true); scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { ring(); render(); wake(); ha.connect(); later(); means(); } });
 setInterval(() => { ring(); render(); wake(); }, 15e3);
 // Kentän muutos piirretään vasta, kun kosketus on käsitelty. Muuten seuraavan kentän tai napin painallus menisi ohi.
