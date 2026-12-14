@@ -215,7 +215,7 @@ function vNyt(now) {
   }
   if (ph === 'bulk' || ph === 'proof') {
     const m = b.more?.f === ph && b.more.at > now ? b.more.at : 0;
-    side = `<div class="stack" style="margin-bottom:26px"><h2>Tarvitaanko lisäaikaa?</h2>${m ? `<p>Muistutus tulee <b>${klo(m, now)}</b>.</p>` : `<p>Valitse, milloin ${ph === 'bulk' ? 'taikinaa' : one === 'Leipä' ? 'leipää' : 'sämpylöitä'} katsotaan uudelleen. Saat siitä muistutuksen.</p>`}<div class="row">${[15, 30, 60].map(x => btn('more', x + ' min', '', `data-by="${x}"`)).join('')}${m ? btn('nomore', 'Poista muistutus', 'l') : ''}</div></div>` + side;
+    side = `<div class="stack" style="margin-bottom:26px"><h2>Tarvitaanko lisäaikaa?</h2>${m ? `<p>Muistutus tulee <b>${klo(m, now)}</b>. Napit lisäävät siihen aikaa.</p>` : `<p>Valitse, milloin ${ph === 'bulk' ? 'taikinaa' : one === 'Leipä' ? 'leipää' : 'sämpylöitä'} katsotaan uudelleen. Saat siitä muistutuksen.</p>`}<div class="row">${[15, 30, 60].map(x => btn('more', (m ? '+' : '') + x + ' min', '', `data-by="${x}"`)).join('')}${m ? btn('nomore', 'Poista muistutus', 'l') : ''}</div></div>` + side;
   }
   side += gd(recs[b.recipe.rid], ph === 'feed' ? 'starter' : ph);
   if (ph === 'bulk' || (ph === 'proof' && !rolls)) side += `<div style="margin-top:22px"><p class="t">${rolls ? 'Kun taikina on noussut' : 'Muotoilun jälkeen'}</p>${chips('bproof', rolls ? [['room', 'Muotoilen ja paistan heti'], ['cold', 'Taikina yöksi jääkaappiin']] : [['room', 'Kohotus huoneenlämmössä'], ['cold', 'Yöksi jääkaappiin']], v => b.proof === v)}</div>`;
@@ -364,7 +364,7 @@ const A = {
   dundo() { const b = active(); save({ ...b, readings: b.readings.slice(0, -1) }); },
   goal(e) { const b = active(); save({ ...b, target: clamp(b.target + +e.dataset.by, 20, 120) }); },
   fold() { const b = active(); save({ ...b, t: { ...b.t, fold: [...b.t.fold, Date.now()] } }); },
-  more(e) { const b = active(); save({ ...b, more: { f: L.phase(b), at: Date.now() + e.dataset.by * M } }); render(true); }, nomore() { const { more, ...b } = active(); save(b); render(true); },
+  more(e) { const b = active(); save({ ...b, more: L.addMore(b, +e.dataset.by, Date.now()) }); render(true); }, nomore() { const { more, ...b } = active(); save(b); render(true); },
   fridge() { stamp('fridge'); }, shape() { stamp('shape'); }, oven() { stamp('oven'); }, out() { stamp('out'); }, cut() { stamp('cut'); },
   dcore() { const c = num(d.core), b = active(); if (bad(c, 20, 110, 'Anna lämpötila asteina, esim. 96.')) return; d.core = ''; save({ ...b, core: [...(b.core || []), { t: Date.now(), c }] }); render(true); scrollTo({ top: 0, behavior: 'smooth' }); },
   undo() {

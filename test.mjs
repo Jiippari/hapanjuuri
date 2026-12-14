@@ -124,3 +124,10 @@ T('reseptin omat uuniajat ohjaavat paistoa ja hälytyksiä, sämpylöihin ne eiv
   assert.equal(x({ oven: { ...oven, drop: true } })[0].msg, 'Ota kansi pois'); assert.match(x({})[0].msg, /210/); assert.match(x({ oven: { lid: 0 } })[0].msg, /210/);
   assert.equal(L.kind({ recipe: { type: 'rolls', oven } }), L.KIND.rolls);
 });
+T('lisäajan painallukset lasketaan yhteen', () => {
+  const b = bake({ recipe: { type: 'rolls', st: 20 }, t: { fold: [], mix: now - 9 * H, fridge: now - 8 * H, shape: now - H } }), x = L.addMore(b, 30, now);
+  assert.deepEqual(x, { f: 'proof', at: now + 30 * M });
+  assert.equal(L.addMore({ ...b, more: x }, 30, now + M).at, now + 60 * M);
+  assert.equal(L.addMore({ ...b, more: x }, 15, now + 40 * M).at, now + 55 * M);
+  assert.equal(L.addMore({ ...b, more: { f: 'bulk', at: now + 5 * H } }, 30, now).at, now + 30 * M);
+});

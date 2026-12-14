@@ -62,6 +62,8 @@ export const bowl = b => inBowl(b.recipe?.type, b.proof);
 export const bowlTarget = g => Math.min(g, Math.max(35, g - 15));
 // Anturi ja taikina voivat olla nousemassa uunissa valon alla
 export const EMPTY = 'Ota anturi, taikina ja liinat pois uunista.';
+// Lisäaika kertyy: uusi painallus jatkaa vielä tulossa olevaa muistutusta
+export const addMore = (b, min, now) => { const f = phase(b); return { f, at: (b.more?.f === f && b.more.at > now ? b.more.at : now) + min * M }; };
 export const COLDUP = .75; // kylmä taikina kohoaa hitaammin, h
 // Täysjyvä heikentää sitkoa, joten silloin muotoillaan aiemmin
 export const wgTarget = (g, wg) => Math.max(50, g - (wg >= 15 ? 10 : 0) - (wg >= 35 ? 10 : 0));
