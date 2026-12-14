@@ -99,12 +99,20 @@ export const rise = (b, h) => (h / b.h0 - 1) * 100;
 export const finalRise = b => { const r = b.readings?.at(-1); return r && b.h0 ? Math.round(rise(b, r.h)) : null; };
 const tempOf = x => x.tempAvg ?? x.temp;
 
-// Oman keittiön tahti: toteutunut kesto / arvio, mediaani viimeisistä kuudesta
-export function pace(bakes) {
-  const r = bakes.filter(b => b.t.shape && b.t.mix && finalRise(b) >= 20).sort((a, b) => a.t.mix - b.t.mix).slice(-6)
-    .map(b => (b.readings.at(-1).t - b.t.mix) / H / bulkH(tempOf(b), finalRise(b), b.recipe.st)).sort((a, b) => a - b);
-  return r.length ? clamp(r[r.length >> 1], .5, 2) : 1;
+// Taikinan nousun pituus suolan lisäyksestä siihen, kun taikina siirtyi jääkaappiin, esimuotoiluun tai muotoiluun
+export const bulkRun = b => { const e = b.t.fridge || b.t.ball || b.t.shape; return b.t.mix && e > b.t.mix ? e - b.t.mix : null; };
+// Yhden leivonnan tahti: toteutunut kesto / arvio. Mittaus on tarkin. Ilman sitä taikina katsotaan valmiiksi silloin, kun se siirtyi eteenpäin.
+// Arvioitu sisus korjaa tätä: tiivis taikina olisi tarvinnut lisää aikaa, levinnyt vähemmän. Unohtuneet painallukset jätetään pois.
+export function doughPace(b) {
+  const run = bulkRun(b); if (!run) return null;
+  const p = finalRise(b); if (p >= 20) return (b.readings.at(-1).t - b.t.mix) / H / bulkH(tempOf(b), p, b.recipe.st);
+  const k = run / H / bulkH(tempOf(b), b.target, b.recipe.st); if (run < H || k < .4 || k > 2.5) return null;
+  return k * (b.crumb === 'dense' || b.crumb === 'tunnel' ? 1.15 : b.crumb === 'flat' ? .87 : 1);
 }
+// Oman keittiön tahti: mediaani viimeisistä kuudesta
+const paces = bakes => bakes.map(b => ({ at: b.t.mix, k: doughPace(b) })).filter(x => x.k).sort((a, b) => a.at - b.at).slice(-6).map(x => x.k).sort((a, b) => a - b);
+export const paceN = bakes => paces(bakes).length;
+export function pace(bakes) { const r = paces(bakes); return r.length ? clamp(r[r.length >> 1], .5, 2) : 1; }
 
 // Juuren tahti: toteutunut aika / arvio. Aika on joko valmiiksi kuitattu hetki tai ensimmäinen mittaus, jossa juuri oli tuplaantunut.
 export function starterPace(feeds) {

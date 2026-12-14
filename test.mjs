@@ -175,3 +175,12 @@ T('juuren kuva: nousee arvion mukaan ja noudattaa mittauksia', () => {
   const d = { ...f, checks: [{ t: t + 4 * H, h: 9, surf: 0, bub: 1 }] }; assert.deepEqual(lv(d, 5), { r: 2.25, est: false });
   assert.equal(lv({ ...f, checks: [{ t: t + 3 * H, h: 7, surf: 0, bub: 1 }, { t: t + 5 * H, h: 5, surf: 2, bub: 0 }] }, 6).r, 1.25); assert.equal(lv({ ...f, ripe: t + 3 * H }, 3.1).r, 2);
 });
+T('taikinan tahti opitaan myös ilman mittausta', () => {
+  const t = +new Date(2026, 0, 10, 12), e = L.bulkH(22, 50, 20), bk = (k, x = {}, i = 0) => ({ t: { mix: t + i * 24 * H, fold: [], fridge: t + i * 24 * H + e * k * H }, temp: 22, target: 50, recipe: { st: 20, type: 'rolls' }, readings: [], h0: null, ...x }), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, a + ' ' + b);
+  assert.equal(L.pace([]), 1); near(L.pace([bk(1.3)]), 1.3); assert.equal(L.paceN([bk(1.3)]), 1);
+  near(L.pace([bk(1.2), bk(1.3, {}, 1), bk(1.9, {}, 2)]), 1.3);
+  assert.equal(L.paceN([bk(3), bk(.1), { ...bk(1), t: { mix: t, fold: [] } }]), 0);
+  near(L.pace([bk(1, { crumb: 'dense' })]), 1.15); near(L.pace([bk(1, { crumb: 'flat' })]), .87); near(L.pace([bk(1, { crumb: 'good' })]), 1);
+  const m = bk(1.6, { h0: 10, crumb: 'dense', readings: [{ t: t + e * 1.2 * H, h: 15, s: [] }] }); near(L.pace([m]), 1.2);
+  const b = bk(1.4); b.t.ball = b.t.fridge; delete b.t.fridge; near(L.pace([b]), 1.4);
+});
