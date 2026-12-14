@@ -2,11 +2,10 @@
 
 Puhelimeen asennettava appi hapanjuurileivän leipomiseen: https://jiippari.github.io/hapanjuuri/
 
-- **Nyt**: yksi vaihe kerrallaan isolla tekstillä. Nousu arvioidaan mitatusta korkeudesta.
-- **Juuri**: tuplaantumisen seuranta ja ruokintamuistutus
-- **Aikataulu**: laskee vaiheet taaksepäin valmistumisajasta ja ainesten määrät grammoina
-- **Reseptit** (Aikataulu-välilehdeltä): valmiit taikinat ja opas eri jauhojen osuuksiin
-- **Päiväkirja**: kuvat, arviot, muutokset edelliseen leipään ja vianetsintä
+- **Leivonta**: resepti, juuren tila ja valmistumisaika, sitten ohjeet yksi vaihe kerrallaan ja aikataulu
+- **Juuri**: ruokintasuhteet ja arviot siitä, milloin juuri on leivontavalmis, ruokintamuistutus ja hoito-ohjeet
+- **Reseptit**: valmiit ja omat reseptit, perusohje ja jauho-opas
+- **Päiväkirja**: kuvat, arviot, muutokset edelliseen leivontaan ja vianetsintä
 
 Asennus Androidissa: avaa osoite Chromessa ja paina Asenna Hapanjuuri, tai valikosta ⋮ Lisää aloitusnäytölle.
 

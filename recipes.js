@@ -50,12 +50,35 @@ const join = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' ja '
 // Juuren ruokinta, sama ohje Juuri-sivulla ja leivonnassa
 export const FEED = [
   'Jääkaapissa ollut juuri ruokitaan kahdesti: ensin edellisenä iltana ja toisen kerran ennen leivontaa. Huoneenlämmössä pidetylle riittää yksi kerta.',
-  'Anna vettä ja jauhoja kumpaakin vähintään yhtä paljon kuin juurta on. 1 : 1 : 1 on valmis muutamassa tunnissa, 1 : 5 : 5 vie yön yli.',
-  'Merkitse pinta kuminauhalla. Juuri on valmis, kun se on tuplaantunut ja kuplii.',
+  'Anna vettä ja jauhoja kumpaakin vähintään yhtä paljon kuin juurta on. Mitä enemmän ruokaa, sitä pidempään juuri nousee. Juuri-sivu laskee ajan.',
+  'Merkitse pinta kuminauhalla. Juuri on valmis, kun se on tuplaantunut ja täynnä kuplia.',
   'Säästä aina osa juuresta seuraavaa kertaa varten.',
 ];
+// Juuren hoito -osiot: [avain, otsikko, lista tai otsikko-selitys-parit]
+export const CARE = [
+  ['ruok', 'Näin ruokit juuren', FEED],
+  ['suhde', 'Minkä suhteen valitsen?', {
+    '1 : 1 : 1': 'Nopein. Sopii, kun haluat leipoa samana päivänä tai virkistät jääkaappijuurta.',
+    '1 : 2 : 2 ja 1 : 3 : 3': 'Hyvä arkisuhde, kun ruokit aamulla ja leivot iltapäivällä tai illalla.',
+    '1 : 6 : 6 ja 1 : 10 : 10': 'Hidas. Sopii yön yli, ja juuren maku pysyy miedompana.' }],
+  ['valmis', 'Mistä tunnistan valmiin juuren?', [
+    'Juuri on vähintään tuplaantunut, ja kuplia näkyy joka puolella lasia.',
+    'Pinta on kupera tai juuri tasoittunut. Kun keskelle tulee kuoppa, huippu on ohi.',
+    'Tuoksu on raikkaan hapan, ei pistävä.',
+    'Kun juuri tuplaantuu kahdella peräkkäisellä ruokinnalla, se on leivontakunnossa.']],
+  ['jaa', 'Säilytys jääkaapissa', [
+    'Ruoki juuri, anna sen nousta tunti tai pari huoneenlämmössä ja siirrä se sitten kannellisessa lasissa jääkaappiin.',
+    'Älä kierrä kantta tiukasti kiinni, jotta kaasu pääsee ulos.',
+    'Ruoki juuri noin kerran viikossa, vaikka et leipoisi.',
+    'Ennen leivontaa ruoki se kahdesti huoneenlämmössä, esimerkiksi illalla ja aamulla.']],
+  ['ong', 'Jos jokin on vialla', {
+    'Pinnalla on tummaa nestettä': 'Juuri on nälkäinen. Kaada neste pois ja ruoki juuri.',
+    'Haisee asetonilta tai etikalta': 'Juuri tarvitsee ruokaa. Kokeile suurempaa suhdetta, esimerkiksi 1 : 3 : 3.',
+    'Nousee hitaasti': 'Siirrä juuri lämpimämpään ja ruoki se kahdesti peräkkäin. Pieni määrä ruista auttaa.',
+    'Näkyy hometta tai vaaleanpunaista väriä': 'Heitä juuri pois. Sitä ei voi pelastaa.' }],
+];
 export const hasSeeds = a => !!sort(a).seed;
-// Perusohje on sama kaikille resepteille. p = vaihe, jossa kohta näkyy Nyt-sivulla.
+// Perusohje on sama kaikille resepteille. p = vaihe, jossa kohta näkyy leivonnan aikana.
 // a = amounts(), g = grammojen muotoilu, o: { rolls, pieces, loaves, target, oven, proof }. Ilman proof-tietoa näytetään molemmat kohotustavat.
 export function guide(a, g, o) {
   const k = sort(a), t = L => join(L.map(x => `${g(x.v)} ${x.n}`)), keep = Math.max(5, Math.round(a.flour * .04 / 5) * 5), R = o.rolls, K = o.oven, cold = o.proof !== 'room', room = o.proof !== 'cold', both = cold && room;

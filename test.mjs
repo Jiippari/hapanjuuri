@@ -144,3 +144,17 @@ T('lisäajan painallukset lasketaan yhteen', () => {
   assert.equal(L.addMore({ ...b, more: x }, 15, now + 40 * M).at, now + 55 * M);
   assert.equal(L.addMore({ ...b, more: { f: 'bulk', at: now + 5 * H } }, 30, now).at, now + 30 * M);
 });
+T('ruokintasuhteet: isompi suhde kestää pidempään, ainekset riittävät ja oma tahti vaikuttaa', () => {
+  const h = L.RATIOS.map(r => L.starterH(22, r)); assert.ok(h.every((x, i) => !i || x > h[i - 1])); assert.ok(L.starterH(25, 1) === 4 && L.starterH(20, 1) > L.starterH(25, 1)); assert.equal(L.starterH(22, 2, 1.5), L.starterH(22, 2) * 1.5);
+  for (const need of [20, 100, 200, 600]) for (const r of L.RATIOS) { const m = L.feedMix(need, r); assert.ok(m[0] + m[1] + m[2] >= need + 15, need + ' ' + r); assert.ok(m[1] === m[0] * r && m[2] === m[1]); }
+});
+T('ruokinta-aika lasketaan taaksepäin, ja paras suhde ei osu yöhön', () => {
+  const n = +new Date(2026, 0, 10, 12), to = +new Date(2026, 0, 11, 9), R = L.ratioTable({ temp: 22, to, now: n }); assert.ok(R.every(x => Math.abs(x.end - to) < 1)); const b = R.filter(x => x.best); assert.equal(b.length, 1); assert.ok(b[0].ok && !b[0].late && b[0].feed >= n);
+  const S = L.ratioTable({ temp: 22, to: n + 6 * H, now: n }); assert.deepEqual(S.map(x => x.ok), [true, false, false, false, false]);
+  const N = L.ratioTable({ temp: 22, at: n, now: n }); assert.ok(N.every(x => x.feed === n && x.from < x.end && x.till > x.end && !x.best));
+});
+T('valmiiksi kuitattu juuri opettaa tahdin ja lopettaa hälytyksen', () => {
+  const n = Date.now(), f = { id: 'a', kind: 'feed', fedAt: n - 8 * H, h0: null, temp: 25, ratio: 1, checks: [] }; assert.equal(L.starterPace([]).k, 1); const p = L.starterPace([{ ...f, ripe: n - 2 * H }]); assert.ok(Math.abs(p.k - 1.5) < .01 && p.n === 1);
+  assert.equal(L.judgeStarter({ ...f, fedAt: n - H }, n).ready, false); assert.equal(L.judgeStarter({ ...f, fedAt: n - 4 * H }, n).check, true); assert.equal(L.judgeStarter({ ...f, fedAt: n - 4 * H, ripe: n }, n).ready, true);
+  assert.deepEqual(L.alarms(null, { ...f, fedAt: n - H }, n, 1, 0).map(a => a.k), ['jripe']); assert.equal(L.alarms(null, { ...f, fedAt: n - H, ripe: n }, n, 1, 0).length, 0);
+});
