@@ -36,6 +36,11 @@ export function amounts(r) {
   return { flour: F, white: F - wg, wg, parts, add, water, starter, salt, total: F + water + starter + salt + sum(add), real: (water + starter / 2) / (F + starter / 2) * 100, feed: feedMix(starter, r.ratio) };
 }
 
+// Sämpylöiden määrä muuttuu, koko pysyy: jauhot seuraavat kappalemäärää. per = jauhoja kappaletta kohti, jotta pyöristykset eivät kerry.
+export function resize(flour, pieces, n, per) {
+  if (!(per > 0) || Math.round(per * pieces) !== Math.round(flour)) per = flour / pieces;
+  return { pieces: n, flour: Math.round(per * n), per };
+}
 export const mixText = r => Array.isArray(r.mix) ? r.mix.map(x => `${FLOURS[x.k]?.n || x.k} ${fi(x.p)} %`).join(', ') : r.wg > 0 ? `täysjyvää ${fi(r.wg)} %${r.wgn ? ' (' + r.wgn + ')' : ''}` : '';
 
 /* ---------- Kestot ---------- */

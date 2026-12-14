@@ -158,3 +158,7 @@ T('valmiiksi kuitattu juuri opettaa tahdin ja lopettaa hälytyksen', () => {
   assert.equal(L.judgeStarter({ ...f, fedAt: n - H }, n).ready, false); assert.equal(L.judgeStarter({ ...f, fedAt: n - 4 * H }, n).check, true); assert.equal(L.judgeStarter({ ...f, fedAt: n - 4 * H, ripe: n }, n).ready, true);
   assert.deepEqual(L.alarms(null, { ...f, fedAt: n - H }, n, 1, 0).map(a => a.k), ['jripe']); assert.equal(L.alarms(null, { ...f, fedAt: n - H, ripe: n }, n, 1, 0).length, 0);
 });
+T('sämpylöiden määrä muuttaa aineksia, koko pysyy eikä pyöristys kerry', () => {
+  assert.equal(L.resize(500, 12, 15).flour, 625); let x = { flour: 500, pieces: 12 }; for (const n of [13, 14, 15, 16, 17, 16, 15, 14, 13, 12]) x = L.resize(x.flour, x.pieces, n, x.per); assert.deepEqual([x.flour, x.pieces], [500, 12]);
+  assert.equal(L.resize(600, 12, 24, 500 / 12).flour, 1200); // itse muutettu jauhomäärä on uusi lähtökohta
+});

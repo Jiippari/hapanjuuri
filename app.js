@@ -162,6 +162,8 @@ const recipe = (F = form) => { const m = mixOf(F), rx = recOf(F.rid); return { t
 const edited = (F, r) => { const x = recipe(F); return JSON.stringify([x.mix, x.add, x.hyd, x.st, x.salt]) !== JSON.stringify([r.mix, r.add, r.hyd, r.st, r.salt]); };
 const fromRec = r => ({ rid: r.id, type: r.type, mix: structuredClone(r.mix), add: structuredClone(r.add), hyd: r.hyd, st: r.st, salt: r.salt, target: r.target || '', flour: r.flour || 500, pieces: r.type === 'rolls' ? r.count || 12 : 12, loaves: r.type === 'loaf' ? r.count || 1 : 1 });
 if (!recOf(form.rid)) Object.assign(form, fromRec(byId('perus')));
+// v22 muutti vain sämpylöiden määrää, ei aineksia. Korjataan kerran valmiiksi valittu resepti.
+if (!form.fix23) { const r = fromRec(recOf(form.rid)), n = num(form.pieces); if (r.type === 'rolls' && n > 0 && n !== r.pieces && num(form.flour) === r.flour) form.flour = L.resize(r.flour, r.pieces, n).flour; form.fix23 = 1; LS.set('hj-form', form); }
 const ingr = a => [['vehnäjauhoja', a.white], ...a.parts.map(x => [x.n, x.v]), ['vettä', a.water], ['juurta', a.starter], ['suolaa', a.salt], ...a.add.map(x => [x.n, x.v])].filter(x => x[1] > 0);
 const lines = a => `<ul class="ing">${ingr(a).map(([n, v]) => `<li><span>${esc(cap(n))}</span><b>${g(v)}</b></li>`).join('')}</ul>`;
 const yieldT = r => r.type === 'rolls' ? `${r.pieces || 12} sämpylää` : r.loaves > 1 ? `${r.loaves} leipää` : '1 leipä';
@@ -450,7 +452,7 @@ const A = {
   jundo(e) { const f = recs[e.dataset.id]; save({ ...f, checks: f.checks.slice(0, -1) }); },
   // Reseptit
   rf(e) { d.rf = e.dataset.v; render(true); }, ot(e) { d.ot = e.dataset.v; render(true); },
-  cnt(e) { const k = e.dataset.k, F = tgt(); t1(k, clamp((num(F[k]) || 1) + +e.dataset.by, 1, k === 'pieces' ? 60 : 6)); },
+  cnt(e) { const k = e.dataset.k, F = tgt(), rolls = k === 'pieces', was = num(F[k]) || (rolls ? 12 : 1), n = clamp(was + +e.dataset.by, 1, rolls ? 60 : 6); if (rolls) Object.assign(F, L.resize(num(F.flour) || 500, was, n, F.per)); t1(k, n); },
   use() { Object.assign(form, structuredClone(d.vf)); form.pick = form.ready = ''; saveF(); d.vf = null; nav('leivo'); },
   vreset() { d.vf = fromRec(recOf(d.vf.rid)); render(true); },
   mixadd() { const F = tgt(), k = Object.keys(FLOURS).find(k => !F.mix.some(x => x.k === k)); t1('mix', [...F.mix, { k, p: 10 }]); },
