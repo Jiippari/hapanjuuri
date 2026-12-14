@@ -101,12 +101,20 @@ const tempOf = x => x.tempAvg ?? x.temp;
 
 // Taikinan nousun pituus suolan lisäyksestä siihen, kun taikina siirtyi jääkaappiin, esimuotoiluun tai muotoiluun
 export const bulkRun = b => { const e = b.t.fridge || b.t.ball || b.t.shape; return b.t.mix && e > b.t.mix ? e - b.t.mix : null; };
+// Yöllä valmistunut ja vasta aamulla huomattu ei kerro oikeaa kestoa
+const morning = t => { const d = new Date(t); d.setHours(6, 0, 0, 0); if (d <= t) d.setDate(d.getDate() + 1); return +d; };
+export const overslept = (end, t) => night(end) && t >= morning(end) && t - end > H;
+// Voiko siirtymisestä oppia? 'ask' = siirtyi selvästi arviota aiemmin eikä merkkejä ole kirjattu, 'no' = valmistui yöllä
+export function learnFlag(b, now, pc, signs) {
+  if (finalRise(b) >= 20) return null;
+  const end = judgeDough(b, now, pc).end; return overslept(end, now) ? 'no' : signs < 2 && now < b.t.mix + .8 * (end - b.t.mix) ? 'ask' : null;
+}
 // Yhden leivonnan tahti: toteutunut kesto / arvio. Mittaus on tarkin. Ilman sitä taikina katsotaan valmiiksi silloin, kun se siirtyi eteenpäin.
 // Arvioitu sisus korjaa tätä: tiivis taikina olisi tarvinnut lisää aikaa, levinnyt vähemmän. Unohtuneet painallukset jätetään pois.
 export function doughPace(b) {
   const run = bulkRun(b); if (!run) return null;
   const p = finalRise(b); if (p >= 20) return (b.readings.at(-1).t - b.t.mix) / H / bulkH(tempOf(b), p, b.recipe.st);
-  const k = run / H / bulkH(tempOf(b), b.target, b.recipe.st); if (run < H || k < .4 || k > 2.5) return null;
+  const k = run / H / bulkH(tempOf(b), b.target, b.recipe.st); if (b.learn || run < H || k < .4 || k > 2.5) return null;
   return k * (b.crumb === 'dense' || b.crumb === 'tunnel' ? 1.15 : b.crumb === 'flat' ? .87 : 1);
 }
 // Oman keittiön tahti: mediaani viimeisistä kuudesta
@@ -116,7 +124,7 @@ export function pace(bakes) { const r = paces(bakes); return r.length ? clamp(r[
 
 // Juuren tahti: toteutunut aika / arvio. Aika on joko valmiiksi kuitattu hetki tai ensimmäinen mittaus, jossa juuri oli tuplaantunut.
 export function starterPace(feeds) {
-  const r = feeds.map(f => { const t = f.ripe ?? (f.h0 ? f.checks.find(c => c.h >= 2 * f.h0)?.t : null); return t && t - f.fedAt > H / 2 ? { at: f.fedAt, k: (t - f.fedAt) / H / starterH(tempOf(f), f.ratio) } : null; })
+  const r = feeds.map(f => { const t = f.ripe ?? (f.h0 ? f.checks.find(c => c.h >= 2 * f.h0)?.t : null); return t && t - f.fedAt > H / 2 && !overslept(feedEnd(f), t) ? { at: f.fedAt, k: (t - f.fedAt) / H / starterH(tempOf(f), f.ratio) } : null; })
     .filter(Boolean).sort((a, b) => a.at - b.at).slice(-6).map(x => x.k).sort((a, b) => a - b);
   return { k: r.length ? clamp(r[r.length >> 1], .5, 2) : 1, n: r.length };
 }

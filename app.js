@@ -282,6 +282,7 @@ function vTyo(b, now) {
   }
   const S = stepsOf(b.recipe, { target: b.target, proof: b.proof }).filter(x => x.p === ph), mm = b.more?.f === ph && b.more.at > now ? b.more.at : 0;
   return page(title, tab + `<section class="card now"><div class="prog" aria-hidden="true">${PH.map((_, i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div><p class="ph1">Vaihe ${n + 1}/${PH.length}: ${PH[n][1]}</p><h2>${o.h}</h2>${o.big ? `<div class="big">${o.big}</div>` : ''}${o.pic || ''}<p>${o.p || ''}</p>${o.act}</section>`
+    + (b.learn === 'ask' ? card('Oliko taikina jo noussut valmiiksi?', `<p>Se siirtyi eteenpäin arviota aiemmin. Vastauksesta appi tietää, voiko se oppia tästä nousuajasta.</p><div class="row">${btn('riseok', 'Oli valmis')}${btn('riseno', 'Siirsin sen kesken')}</div>`) : '')
     + more + (ph === 'starter' ? card('Taikinaan', lines(am)) : '') + (S.length ? card('Näin teet', S.map(x => `${S.length > 1 ? `<h3>${x.n}</h3>` : ''}${ul(x.t)}`).join('')) : '')
     + (tip && n < 6 ? fold('tip', 'Huomaa tässä reseptissä', `<p class="pre">${esc(tip)}</p>`, true) : '')
     + (ph === 'bulk' || ph === 'proof' ? fold('lisa', mm ? `Muistutus ${klo(mm, now)}` : 'Anna lisäaikaa', `<p>${mm ? `Muistutus tulee <b>${klo(mm, now)}</b>. Napit lisäävät siihen aikaa.` : 'Saat muistutuksen, kun aika on täynnä.'}</p><div class="row">${[15, 30, 60].map(x => btn('more', (mm ? '+' : '') + x + ' min', '', `data-by="${x}"`)).join('')}${mm ? btn('nomore', 'Poista muistutus', 'l') : ''}</div>`, !!mm) : '')
@@ -426,7 +427,7 @@ const jbest = () => { const T = jtable(Date.now()), b = T.find(x => x.best) || T
 // Valittu ruokinta tallennettavaksi: suhde lukuna ja omilla mitoilla myös grammat
 const jpick = () => { const m = jf.ratio === 'own' && ownMix(); return m ? { ratio: L.ownRatio(m), mix: m } : { ratio: +jf.ratio || 1 }; };
 // Nousun päättyminen opettaa apille taikinan tahdin
-const risen = k => { const was = L.bulkRun(active()); stamp(k); const b = active(), run = b && L.bulkRun(b); if (!was && run) done(`Nousuaika ${dur(run)} tallennettu`); };
+const risen = k => { const a = active(), was = L.bulkRun(a), lf = was ? a.learn : L.learnFlag(a, Date.now(), pace(), d.s.filter(Boolean).length); stamp(k, { learn: lf || undefined }); const b = active(), run = b && L.bulkRun(b); if (!was && run) done(`Nousuaika ${dur(run)} tallennettu`); };
 const A = {
   async install() { const p = prompt; if (!p) { steps = !steps; return bar(); } prompt = null; await p.prompt(); if ((await p.userChoice).outcome !== 'accepted') { steps = true; bar(); } },
   hush() { $('#toast').hidden = true; },
@@ -455,10 +456,11 @@ const A = {
   goal(e) { const b = active(); save({ ...b, target: clamp(b.target + +e.dataset.by, 20, 120) }); },
   fold() { const b = active(); save({ ...b, t: { ...b.t, fold: [...b.t.fold, Date.now()] } }); },
   more(e) { const b = active(); d.open.lisa = true; save({ ...b, more: L.addMore(b, +e.dataset.by, Date.now()) }); render(true); }, nomore() { const { more, ...b } = active(); save(b); render(true); },
+  riseok() { const { learn, ...b } = active(); save(b); render(true); done('Nousuaika otetaan mukaan arvioihin'); }, riseno() { save({ ...active(), learn: 'no' }); render(true); done('Tätä nousuaikaa ei käytetä arvioissa'); },
   fridge() { risen('fridge'); }, ball() { risen('ball'); }, shape() { risen('shape'); }, oven() { stamp('oven'); }, out() { stamp('out'); }, cut() { stamp('cut'); },
   dcore() { const c = num(d.core), b = active(); if (bad(c, 20, 110, 'Anna lämpötila asteina, esim. 96.')) return; d.core = ''; save({ ...b, core: [...(b.core || []), { t: Date.now(), c }] }); render(true); scrollTo({ top: 0, behavior: 'smooth' }); },
   undo() {
-    const b = structuredClone(active()), t = b.t; d.err = ''; for (const k of ['cut', 'out', 'oven', 'shape', 'ball', 'fridge']) if (t[k]) { delete t[k]; return save(b); }
+    const b = structuredClone(active()), t = b.t; d.err = ''; for (const k of ['cut', 'out', 'oven', 'shape', 'ball', 'fridge']) if (t[k]) { delete t[k]; if (!L.bulkRun(b)) delete b.learn; return save(b); }
     if (t.fold.length) { t.fold.pop(); return save(b); }
     if (t.mix && t.wet) { delete t.mix; b.h0 = null; b.readings = []; delete b.tempAvg; return save(b); }
     if (t.mix || t.wet) { delete t.mix; delete t.wet; b.h0 = null; b.readings = []; delete b.tempAvg; const f = recs[b.usedFeed]; delete b.usedFeed; if (f && !f.del) { const { usedAt, ...r } = f; save(r, true); } return save(b); }

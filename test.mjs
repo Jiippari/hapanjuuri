@@ -184,3 +184,11 @@ T('taikinan tahti opitaan myös ilman mittausta', () => {
   const m = bk(1.6, { h0: 10, crumb: 'dense', readings: [{ t: t + e * 1.2 * H, h: 15, s: [] }] }); near(L.pace([m]), 1.2);
   const b = bk(1.4); b.t.ball = b.t.fridge; delete b.t.fridge; near(L.pace([b]), 1.4);
 });
+T('väärät ajat eivät opeta: yöllä valmistunut ja kesken siirretty', () => {
+  const D = (d, h) => +new Date(2026, 0, d, h), f = { fedAt: D(10, 21), h0: 4, temp: 25, ratio: 1, pace: 1, checks: [] }; // arvio klo 1
+  assert.equal(L.starterPace([{ ...f, ripe: D(11, 8) }]).n, 0); assert.equal(L.starterPace([{ ...f, ripe: D(11, 2) }]).n, 1); assert.equal(L.starterPace([{ ...f, fedAt: D(10, 10), ripe: D(10, 15) }]).n, 1);
+  const e = L.bulkH(22, 50, 20), b = h => ({ t: { mix: D(10, h), fold: [] }, temp: 22, target: 50, recipe: { st: 20, type: 'rolls' }, readings: [], h0: null }), at = (x, k) => x.t.mix + e * k * H;
+  assert.equal(L.learnFlag(b(10), at(b(10), .5), 1, 0), 'ask'); assert.equal(L.learnFlag(b(10), at(b(10), .5), 1, 2), null); assert.equal(L.learnFlag(b(10), at(b(10), 1), 1, 0), null); assert.equal(L.learnFlag(b(10), at(b(10), 1.3), 1, 0), null);
+  assert.equal(L.learnFlag(b(20), D(11, 8), 1, 2), 'no');
+  const x = b(10); x.t.fridge = at(x, .6); assert.equal(L.paceN([x]), 1); assert.equal(L.paceN([{ ...x, learn: 'ask' }]), 0); assert.equal(L.paceN([{ ...x, learn: 'no' }]), 0);
+});
