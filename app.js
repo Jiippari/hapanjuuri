@@ -442,13 +442,14 @@ const A = {
   // Taikina tehtiin ilman, että leivontaa oli aloitettu apissa
   mixed() {
     const b = active(), now = Date.now();
-    if (b) { if (!['feed', 'starter'].includes(L.phase(b))) return nav('leivo'); if (L.phase(b) === 'feed') save({ ...b, skipFeed: true }, true); }
+    if (b) { if (!['feed', 'starter'].includes(L.phase(b))) return nav('leivo'); const f = fresh(); save({ ...b, skipFeed: true, ...(f && !feedOf(b) && { feedId: f.id }) }, true); }
     else { const c = choices(now).pick, o = { ...opts(), skipFeed: true, proof: c.proof }; let s = L.suggest(o, now, c.t); if (!s.p.feasible) s = L.suggest(o, now); begin(now, s, o, fresh()); }
     A.wet(); nav('leivo');
   },
   // Leivonta
   feed() { const b = active(), f = newFeed({ ratio: b.recipe.ratio, ...(L.ownFeed(b.recipe.feed) && { mix: b.recipe.feed }) }); jf.remind = null; saveJ(); save(f, true); stamp('feed', { feedId: f.id }); },
-  wet() { const b = active(), f = feedOf(b) || fresh(); if (f) save({ ...f, usedAt: Date.now() }, true); stamp('wet', { starterPeak: peak(f), usedFeed: f?.id ?? null }); },
+  // "Valmis nyt" -leivonta ei vie seurannassa olevaa ruokintaa
+  wet() { const b = active(), f = feedOf(b) || (b.skipFeed ? null : fresh()); if (f) save({ ...f, usedAt: Date.now() }, true); stamp('wet', { starterPeak: peak(f), usedFeed: f?.id ?? null }); },
   mix() { const b = active(); d.s = [false, false, false]; stamp('mix', live != null && !b.fixed ? { temp: live } : {}); },
   dh0() { const h = num(d.h0); if (bad(h, 1, 60, mH)) return; d.h0 = ''; save({ ...active(), h0: h }); render(true); done(`Lähtökorkeus ${fi(h)} cm tallennettu`); },
   dcheck() { const h = num(d.h), b = active(); if (bad(h, .5, 90, mH)) return; d.h = ''; save({ ...b, readings: [...b.readings, { t: Date.now(), h, s: [...d.s] }] }); render(true); done(`Mittaus ${fi(h)} cm tallennettu`); scrollTo({ top: 0, behavior: 'smooth' }); },
