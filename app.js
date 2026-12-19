@@ -217,6 +217,8 @@ const PH = [['feed', 'Juuri'], ['starter', 'Sekoitus'], ['rest', 'Lepo ja suola'
 const SURF = ['Keskeltä hieman koholla. Juuri nousee vielä.', 'Suora reunasta reunaan. Juuri on huipussa tai lähellä sitä.', 'Keskellä on kuoppa. Huippu on ohi.'];
 const BUB = ['Vain yksittäisiä pieniä kuplia, tiivistä kuin tahna.', 'Kuplia joka puolella, myös pohjalla. Vaahtomaista.'];
 const SIGNS = [[0, 'Pinnalla kuplia'], [1, 'Hyllyy ravistettaessa'], [2, 'Reunat kaartuvat alas']];
+// Ilman valmis-kuittausta: milloin tuplaantuminen viimeistään nähtiin, muuten korkeimman mittauksen hetki
+const riseAt = f => { const k = fi(peak(f) ?? 1) + '-kertainen'; if (!f.h0 || !f.checks.length) return k; const d = f.checks.find(c => c.h >= 2 * f.h0), c = d || f.checks.reduce((a, c) => c.h > a.h ? c : a), t = dur(c.t - f.fedAt); return d ? `tuplana alle ${t}<small>${k}</small>` : `${k}<small>mitattu ${t} kohdalla</small>`; };
 const times = (f, c) => `${fi(c.h)} cm, ${fi(c.h / f.h0)}-kertainen`;
 // Otsikko kertoo tallennetun tiedon myös silloin, kun osio on kiinni
 const starterT = f => 'Mittaa juuren nousu' + (f.h0 ? `<small>${f.checks.length ? `Viimeksi ${times(f, f.checks.at(-1))}` : `Lähtökorkeus ${fi(f.h0)} cm tallennettu`}</small>` : '');
@@ -316,7 +318,7 @@ function vJuuri(now) {
   return page('Juuri', state + (on ? fold('mj', starterT(f), starterForm(f)) + fold('jp', 'Ruoki uudelleen', feedPlan(now)) + `<div class="acts">${btn('fdrop', 'Poista tämä ruokinta', 'l', `data-id="${f.id}"`)}</div>` : card('Ruokinta', feedPlan(now)))
     + '<h2 class="sec">Juuren hoito</h2>' + CARE.map(([k, t, c]) => fold('c-' + k, t, Array.isArray(c) ? ul(c) : `<dl>${Object.entries(c).map(([x, y]) => `<dt>${x}</dt><dd>${y}</dd>`).join('')}</dl>`)).join('')
     + fold('jm1', 'Muistutus säännöllisestä ruokinnasta', `<label>Muistuta ruokinnasta<select id="s-every" data-set="every">${[[0, 'Ei muistutusta'], [12, '12 tunnin välein'], [24, 'Joka päivä'], [72, '3 päivän välein'], [168, 'Kerran viikossa (jääkaappi)']].map(([v, t]) => `<option value="${v}" ${+set.every === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`)
-    + (old.length ? fold('jh', 'Aiemmat ruokinnat', `<ul class="ing">${old.map(x => `<li><span>${pvm(x.fedAt)}, ${feedT(x)}<small>${fi(x.tempAvg ?? x.temp)} °C</small></span><b>${x.ripe ? 'valmis ' + dur(x.ripe - x.fedAt) : fi(peak(x) ?? 1) + '-kertainen'}</b></li>`).join('')}</ul>`) : ''));
+    + (old.length ? fold('jh', 'Aiemmat ruokinnat', `<ul class="ing">${old.map(x => `<li><span>${pvm(x.fedAt)}, ${feedT(x)}<small>${fi(x.tempAvg ?? x.temp)} °C</small></span><b>${x.ripe ? 'valmis ' + dur(x.ripe - x.fedAt) : riseAt(x)}</b></li>`).join('')}</ul>`) : ''));
 }
 
 /* ---------- Reseptit ---------- */
